@@ -11,7 +11,6 @@ from grawji.camera.capabilities import (
     can_carry,
     capabilities_for,
     capabilities_for_model,
-    is_xprocessor5,
     read_iopcode,
 )
 from grawji.camera.core import FILM_SIM_CODES
@@ -45,13 +44,6 @@ def test_read_iopcode_handles_non_hex():
     struct.pack_into("<H", bad, 3, ord("Z"))
     struct.pack_into("<H", bad, 5, ord("Z"))
     assert read_iopcode(bytes(bad)) is None
-
-
-def test_is_xprocessor5():
-    """The mask identifies XProcessor5 bodies, not older ones."""
-    assert is_xprocessor5(0x00179500) is True
-    assert is_xprocessor5(0xAB179599) is True
-    assert is_xprocessor5(0xFF159502) is False  # X-T30, X-Trans IV
 
 
 def test_unknown_model_falls_back_to_xpro2_baseline():
