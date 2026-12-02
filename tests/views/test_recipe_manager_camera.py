@@ -484,7 +484,7 @@ def test_the_selection_survives_a_refresh(tmp_path: Any) -> None:
     """Rebuilding the list keeps what is still there selected."""
     dialog = _dialog(tmp_path, model="X-T3")
     dialog.select_names(["Velvia look", "Acros look"])
-    dialog._library.delete("Acros look")
+    dialog._library.remove(["Acros look"])
     dialog.refresh()
     assert dialog.selected == ["Velvia look"]
 

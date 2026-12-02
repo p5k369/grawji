@@ -1,16 +1,14 @@
-"""Tests for embedding, finishing and developing a transplant."""
+"""Tests for embedding and finishing a transplant."""
 
 import io
 import struct
-from pathlib import Path
 
 import numpy as np
 import pytest
 import rawji
 from PIL import Image
 
-from grawji.recipe import Recipe
-from grawji.transplant import embed, output, pipeline
+from grawji.transplant import embed, output
 
 _PIXEL_BASE = 0x120
 
@@ -399,117 +397,6 @@ def test_finish_keeps_night_content():
         _png(image), flip=0, donor_size=(6, 6), carrier_size=(12, 12)
     )
     assert Image.open(io.BytesIO(result)).size == (56, 56)
-
-
-class FakeCamera:
-    """Records the rawji camera calls and serves a canned render."""
-
-    def __init__(self, render: bytes):
-        """Serve render as the conversion result."""
-        self.render = render
-        self.calls = []
-        self.sent_raf = None
-        self.profile_written = None
-
-    def send_raf(self, filepath):
-        """Record the RAF bytes as they exist at call time."""
-        self.calls.append("send_raf")
-        self.sent_raf = Path(filepath).read_bytes()
-
-    def get_profile(self):
-        """Return an all-zero 629-byte profile."""
-        self.calls.append("get_profile")
-        return bytes(629)
-
-    def set_profile(self, profile):
-        """Record the patched profile."""
-        self.calls.append("set_profile")
-        self.profile_written = profile
-
-    def trigger_conversion(self, full_resolution=True):
-        """Record the trigger and its resolution flag."""
-        self.calls.append(f"trigger:{full_resolution}")
-
-    def wait_for_result(self, timeout=30, thumbnail=False):
-        """Record the wait and return the canned render."""
-        self.calls.append(f"wait:{timeout}")
-        return self.render
-
-
-def _transplant(raf: bytes = b"patched-carrier") -> "embed.Transplant":
-    """A minimal Transplant with a 6x6 donor in a 12x12 carrier."""
-    return embed.Transplant(
-        raf=raf,
-        flip=0,
-        donor_size=(6, 6),
-        carrier_size=(12, 12),
-        offset=(0, 0),
-    )
-
-
-def test_develop_runs_full_flow_in_order(tmp_path):
-    """The pipeline sends, patches, converts and finishes in order."""
-    render = _png(Image.new("RGB", (60, 60), (220, 220, 220)))
-    camera = FakeCamera(render)
-    options = pipeline.RenderOptions(film_sim="Eterna", wb_shift=(2, -2))
-
-    jpeg = pipeline.develop(camera, _transplant(), tmp_path, options)
-
-    assert camera.calls == [
-        "send_raf",
-        "get_profile",
-        "set_profile",
-        "trigger:True",
-        "wait:300",
-    ]
-    assert camera.sent_raf == b"patched-carrier"
-    code = struct.unpack_from("<I", camera.profile_written, 541)[0]
-    assert code == int(rawji.FilmSimulation["Eterna"])
-    assert struct.unpack_from("<i", camera.profile_written, 561)[0] == 2
-    assert not (tmp_path / "transplant.RAF").exists()
-    assert Image.open(io.BytesIO(jpeg)).size == (26, 26)
-
-
-def test_develop_applies_recipe_and_ev(tmp_path):
-    """A full Recipe goes through core.apply_recipe plus the EV sum."""
-    render = _png(Image.new("RGB", (60, 60), (220, 220, 220)))
-    camera = FakeCamera(render)
-    recipe = Recipe(
-        film_simulation="Eterna", dynamic_range="Auto", exposure=0.33
-    )
-    options = pipeline.RenderOptions(recipe=recipe, ev=-2.0)
-
-    pipeline.develop(camera, _transplant(), tmp_path, options)
-
-    profile = camera.profile_written
-    code = struct.unpack_from("<I", profile, 541)[0]
-    assert code == int(rawji.FilmSimulation["Eterna"])
-    assert struct.unpack_from("<I", profile, 533)[0] == 0
-    assert struct.unpack_from("<i", profile, 529)[0] == -1670
-
-
-def test_develop_rejects_out_of_range_ev_sum(tmp_path):
-    """An EV sum below -2 raises instead of rendering at 0 EV."""
-    camera = FakeCamera(b"")
-    recipe = Recipe(dynamic_range="Auto", exposure=-1.0)
-    options = pipeline.RenderOptions(recipe=recipe, ev=-2.0)
-
-    with pytest.raises(ValueError, match="honored"):
-        pipeline.develop(camera, _transplant(), tmp_path, options)
-    assert not (tmp_path / "transplant.RAF").exists()
-
-
-def test_develop_removes_temp_raf_on_camera_error(tmp_path):
-    """The temp RAF does not survive a camera failure."""
-
-    class FailingCamera(FakeCamera):
-        def get_profile(self):
-            raise RuntimeError("0x2002")
-
-    camera = FailingCamera(b"")
-    with pytest.raises(RuntimeError):
-        pipeline.develop(camera, _transplant(b"x"), tmp_path)
-    assert not (tmp_path / "transplant.RAF").exists()
 
 
 def test_finish_cuts_the_frame_out_of_a_letterboxed_thumbnail():

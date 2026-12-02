@@ -212,20 +212,6 @@ class RecipeLibrary:
         self._save()
         return True
 
-    def delete(self, name: str) -> bool:
-        """Remove the named recipe; False if it did not exist."""
-        if name not in self._recipes:
-            return False
-        del self._recipes[name]
-        self._folder_of.pop(name, None)
-        self._thumb_of.pop(name, None)
-        self._comment_of.pop(name, None)
-        self._hotkey_of.pop(name, None)
-        if self._baseline == name:
-            self._baseline = None
-        self._save()
-        return True
-
     def remove(self, names: list[str]) -> list[Removed]:
         """Delete the named recipes and return what restore needs."""
         order = list(self._recipes)
