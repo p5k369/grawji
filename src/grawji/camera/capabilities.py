@@ -13,7 +13,6 @@ from dataclasses import dataclass, replace
 
 from rawji.fuji_profile import (
     PROFILE_PARAMS_OFFSET,
-    is_xprocessor5,
     read_iopcode,
 )
 
@@ -24,7 +23,6 @@ __all__ = [
     "capabilities_for",
     "capabilities_for_model",
     "is_known_model",
-    "is_xprocessor5",
     "read_iopcode",
 ]
 
