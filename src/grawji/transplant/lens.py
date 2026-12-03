@@ -94,26 +94,6 @@ def lens_tables(path: Path | str) -> LensTables | None:
     )
 
 
-def donor_correction_from_paths(
-    donor: Path | str, carrier: Path | str
-) -> LensTables:
-    """The donor's correction tables for a transplant."""
-    carrier_tables = lens_tables(carrier)
-    if carrier_tables is not None and carrier_tables.corrects:
-        raise TransplantError(
-            "the carrier was shot through a lens, so the engine bakes "
-            "that lens's correction into the render. Use a carrier shot "
-            "without a lens"
-        )
-    tables = lens_tables(donor)
-    if tables is None:
-        raise TransplantError(
-            "the donor carries no lens correction tables. It cannot be "
-            "corrected"
-        )
-    return tables
-
-
 def radius(height: int, width: int) -> npt.NDArray[np.float64]:
     """Every pixel's radius in the tables unit for a frame of this size."""
     cy, cx = (height - 1) / 2, (width - 1) / 2

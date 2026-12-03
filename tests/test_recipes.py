@@ -43,11 +43,11 @@ def test_library_persists_every_change(tmp_path):
 
 
 def test_library_delete(tmp_path):
-    """Deleting removes the recipe; a missing name reports False."""
+    """Removing drops the recipe, a missing name removes nothing."""
     library = _library(tmp_path)
-    assert library.delete("Punchy") is True
+    assert [gone.name for gone in library.remove(["Punchy"])] == ["Punchy"]
     assert library.names == ["Mono"]
-    assert library.delete("Punchy") is False
+    assert library.remove(["Punchy"]) == []
 
 
 def test_library_rename_keeps_position(tmp_path):
@@ -117,7 +117,7 @@ def test_library_baseline(tmp_path):
     assert library.set_baseline("Mono") is True
     assert library.baseline == "Mono"
     assert library.baseline_recipe() == Recipe(film_simulation="Acros")
-    library.delete("Mono")
+    library.remove(["Mono"])
     assert library.baseline is None  # cleared when its recipe goes
 
 
@@ -217,7 +217,7 @@ def test_library_thumb_follows_rename_and_delete(tmp_path):
     library.rename("Punchy", "Portra")
     assert library.thumb_jpeg("Portra") == b"x"
     assert library.thumb_jpeg("Punchy") is None
-    library.delete("Portra")
+    library.remove(["Portra"])
     library.add("Portra", Recipe())
     assert library.thumb_jpeg("Portra") is None
 
@@ -256,7 +256,7 @@ def test_library_comment_follows_rename_and_delete(tmp_path):
     library.set_comment("Punchy", "note")
     library.rename("Punchy", "Portra")
     assert library.comment("Portra") == "note"
-    library.delete("Portra")
+    library.remove(["Portra"])
     library.add("Portra", Recipe())
     assert library.comment("Portra") == ""
 
@@ -300,7 +300,7 @@ def test_library_hotkey_follows_rename_and_delete(tmp_path):
     library.set_hotkey("Punchy", 5)
     library.rename("Punchy", "Portra")
     assert library.hotkey_of("Portra") == 5
-    library.delete("Portra")
+    library.remove(["Portra"])
     assert library.recipe_for_hotkey(5) is None
 
 

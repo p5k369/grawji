@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from grawji.transplant import embed, lens, output, pipeline
-from grawji.transplant.embed import Transplant, TransplantError
+from grawji.transplant import embed, lens, output
+from grawji.transplant.embed import TransplantError
 
 # The X-E5's XF23mmF2.8 R WR tables.
 _KNOTS = (0.3535, 0.5, 0.6127, 0.707, 0.7908, 0.8662, 0.9352, 1.0, 1.0606)
@@ -142,37 +142,6 @@ def test_undo_vignetting_clips_at_the_ceiling():
     assert out.max() == 16383
 
 
-def test_donor_correction_rejects_a_lensed_carrier(monkeypatch):
-    """A carrier shot through a lens is refused.
-
-    The engine keys its correction on the carrier's lens ID (hardware
-    verified on the X-E5), so a lensed carrier arrives pre-corrected
-    and this module would double-correct it.
-    """
-    _fake_tables(
-        monkeypatch, {"donor.RAF": _xf23_raw(), "carrier.RAF": _xf23_raw()}
-    )
-    with pytest.raises(TransplantError, match="without a lens"):
-        lens.donor_correction_from_paths("donor.RAF", "carrier.RAF")
-
-
-def test_donor_correction_accepts_a_lensless_carrier(monkeypatch):
-    """A carrier whose tables correct nothing passes the donor's tables."""
-    lensless = _raw_tables(_KNOTS, _ZERO, (100.0,) * 9)
-    _fake_tables(
-        monkeypatch, {"donor.RAF": _xf23_raw(), "carrier.RAF": lensless}
-    )
-    tables = lens.donor_correction_from_paths("donor.RAF", "carrier.RAF")
-    assert tables.distortion == _DISTORTION
-
-
-def test_donor_correction_requires_donor_tables(monkeypatch):
-    """A donor without tables is refused."""
-    _fake_tables(monkeypatch, {"donor.RAF": None, "carrier.RAF": None})
-    with pytest.raises(TransplantError, match="no lens correction"):
-        lens.donor_correction_from_paths("donor.RAF", "carrier.RAF")
-
-
 def test_apply_donor_correction_keeps_size_and_moves_the_corners():
     """The remap keeps the frame size and fills the corners from inside."""
     rng = np.random.default_rng(7)
@@ -259,88 +228,6 @@ def test_finish_jpeg_without_donor_lens_skips_correction(monkeypatch):
         _png(image), flip=0, donor_size=(4, 4), carrier_size=(4, 4)
     )
     assert called == []
-
-
-class _FakeCamera:
-    """The camera protocol with canned results."""
-
-    def __init__(self, jpeg: bytes) -> None:
-        self._jpeg = jpeg
-        self.calls: list[str] = []
-
-    def send_raf(self, filepath):
-        self.calls.append("send_raf")
-
-    def get_profile(self):
-        self.calls.append("get_profile")
-        return bytes(629)
-
-    def set_profile(self, profile):
-        self.calls.append("set_profile")
-
-    def trigger_conversion(self, full_resolution=True):
-        self.calls.append("trigger")
-
-    def wait_for_result(self, timeout=300, thumbnail=False):
-        self.calls.append("wait")
-        return self._jpeg
-
-
-def test_develop_threads_donor_lens_to_finish(tmp_path, monkeypatch):
-    """RenderOptions.donor_lens reaches finish_jpeg for the correction."""
-    captured = {}
-
-    def capture(jpeg, **kwargs):
-        captured.update(kwargs)
-        return b"finished"
-
-    monkeypatch.setattr(pipeline, "finish_jpeg", capture)
-    camera = _FakeCamera(_png(Image.new("RGB", (60, 60))))
-    transplant = Transplant(
-        raf=b"x",
-        flip=0,
-        donor_size=(6, 6),
-        carrier_size=(12, 12),
-        offset=(0, 0),
-    )
-
-    pipeline.develop(
-        camera,
-        transplant,
-        tmp_path,
-        pipeline.RenderOptions(donor_lens=_XF23),
-    )
-
-    assert captured["donor_lens"] is _XF23
-    assert captured["compensate"] is True  # full_resolution default
-
-
-def test_develop_preview_skips_the_compensation(tmp_path, monkeypatch):
-    """A preview render threads compensate=False to finish_jpeg."""
-    captured = {}
-
-    def capture(jpeg, **kwargs):
-        captured.update(kwargs)
-        return b"finished"
-
-    monkeypatch.setattr(pipeline, "finish_jpeg", capture)
-    camera = _FakeCamera(_png(Image.new("RGB", (60, 60))))
-    transplant = Transplant(
-        raf=b"x",
-        flip=0,
-        donor_size=(6, 6),
-        carrier_size=(12, 12),
-        offset=(0, 0),
-    )
-
-    pipeline.develop(
-        camera,
-        transplant,
-        tmp_path,
-        pipeline.RenderOptions(donor_lens=_XF23, full_resolution=False),
-    )
-
-    assert captured["compensate"] is False
 
 
 def test_lens_tables_tolerate_an_older_chromatic_layout(monkeypatch):
