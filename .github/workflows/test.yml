@@ -45,7 +45,7 @@ jobs:
     - name: Install test dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install "rawji @ git+https://github.com/pinpox/rawji@02cb559bb1555b3f77e4b246cad06c44cff56c8e"
+        pip install "rawji @ git+https://github.com/pinpox/rawji@1ea431c2ba6ffca812e9a820d580b74db141c9a1"
         pip install -e ".[dev]"
 
     - name: Test with pytest

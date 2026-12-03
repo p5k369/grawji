@@ -1,7 +1,7 @@
 """Guard that every place pinning rawji names the same commit.
 
-rawji is not on PyPI and never bumps its version, so grawji pins an
-exact upstream commit.
+rawji is not on PyPI, so grawji pins the exact upstream commit of a
+release tag.
 """
 
 import re

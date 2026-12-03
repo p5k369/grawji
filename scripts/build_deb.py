@@ -149,6 +149,9 @@ def _install_rawji(source: Path, site: Path) -> None:
         site / "rawji",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
     )
+    with (source / "pyproject.toml").open("rb") as handle:
+        version = tomllib.load(handle)["project"]["version"]
+    _write_dist_info(site, "rawji", version)
 
 
 def _vendor_wheel(name: str, site: Path) -> None:
@@ -230,12 +233,12 @@ def _write_docs(tree: Path, version: str) -> None:
     )
 
 
-def _write_dist_info(site: Path, version: str) -> None:
+def _write_dist_info(site: Path, name: str, version: str) -> None:
     """The package metadata importlib.metadata reads the version from."""
-    info = site / f"grawji-{version}.dist-info"
+    info = site / f"{name}-{version}.dist-info"
     info.mkdir()
     (info / "METADATA").write_text(
-        f"Metadata-Version: 2.1\nName: grawji\nVersion: {version}\n"
+        f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
     )
 
 
@@ -246,7 +249,7 @@ def stage(tree: Path, rawji: str | None) -> None:
     site.mkdir(parents=True)
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc")
     shutil.copytree(ROOT / "src" / "grawji", site / "grawji", ignore=ignore)
-    _write_dist_info(site, meta["version"])
+    _write_dist_info(site, "grawji", meta["version"])
     with tempfile.TemporaryDirectory() as scratch:
         _install_rawji(_rawji_source(rawji, Path(scratch)), site)
     for name in VENDORED_WHEELS:

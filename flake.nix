@@ -4,7 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     rawji-src = {
-      url = "github:pinpox/rawji/02cb559bb1555b3f77e4b246cad06c44cff56c8e";
+      url = "github:pinpox/rawji/1ea431c2ba6ffca812e9a820d580b74db141c9a1";
       flake = false;
     };
   };
@@ -29,7 +29,7 @@
 
           rawji = python.pkgs.buildPythonPackage {
             pname = "rawji";
-            version = "0.1.0";
+            version = "1.1.2";
             pyproject = true;
             src = rawji-src;
 

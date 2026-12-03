@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import logging
 import sys
+from importlib.metadata import PackageNotFoundError, version
+
+import grawji
 
 
 class _StreamToLogger:
@@ -41,6 +44,15 @@ class _StreamToLogger:
         return sys.__stdout__.fileno()
 
 
+def versions_line() -> str:
+    """The grawji and rawji versions as one log line."""
+    try:
+        rawji_version = version("rawji")
+    except PackageNotFoundError:
+        rawji_version = "unknown"
+    return f"grawji {grawji.__version__}, rawji {rawji_version}"
+
+
 def configure_logging(*, verbose: bool) -> None:
     """Set up logging and quieten (or reveal) rawji's console chatter."""
     level = logging.DEBUG if verbose else logging.WARNING
@@ -52,3 +64,4 @@ def configure_logging(*, verbose: bool) -> None:
     # rawji speaks via print(), capture stdout so its lines follow the log
     # level like everything else instead of always reaching the console.
     sys.stdout = _StreamToLogger(logging.getLogger("rawji"), logging.INFO)
+    logging.getLogger("grawji").info(versions_line())

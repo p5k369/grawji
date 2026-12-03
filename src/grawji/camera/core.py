@@ -68,10 +68,8 @@ OFFSET_FILM_SIM = _PARAM_OFFSETS["FilmSimulation"]
 FILM_SIM_CODES: dict[str, int] = {e.name: int(e) for e in rawji.FilmSimulation}
 _FILM_SIM_NAMES = {v: k for k, v in FILM_SIM_CODES.items()}
 
-# todo: the 1/2/3 codes in upstream rawji's DynamicRange enum are silently
-#  ignored by the engine, so the names are mapped here instead of deriving
-#  from that enum.
-_DR_PERCENTAGES = {"DR100": 100, "DR200": 200, "DR400": 400}
+# The engine takes the dynamic range as a raw percentage.
+_DR_PERCENTAGES: dict[str, int] = {e.name: int(e) for e in rawji.DynamicRange}
 _DR_NAMES = {v: k for k, v in _DR_PERCENTAGES.items()}
 
 # Conversion output formats, as the d185 FileType slot encodes them.

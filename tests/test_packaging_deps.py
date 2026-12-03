@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.metadata
 import importlib.util
 import re
 import tomllib
@@ -116,3 +117,21 @@ def test_the_deb_vendors_wheels_for_its_whole_python_range():
         sorted(versions, key=lambda v: tuple(map(int, v.split("."))))
     )
     assert f"python3 (>= {versions[0]})" in module.depends()
+
+
+def test_the_deb_gives_the_vendored_rawji_its_version(tmp_path: Path):
+    """importlib.metadata finds the version of the copied-in rawji."""
+    source = tmp_path / "rawji"
+    (source / "src" / "rawji").mkdir(parents=True)
+    (source / "src" / "rawji" / "__init__.py").write_text("")
+    (source / "pyproject.toml").write_text(
+        '[project]\nname = "rawji"\nversion = "1.1.2"\n'
+    )
+    site = tmp_path / "site"
+    site.mkdir()
+
+    build_deb()._install_rawji(source, site)
+
+    assert (site / "rawji" / "__init__.py").is_file()
+    found = importlib.metadata.distributions(name="rawji", path=[str(site)])
+    assert [dist.version for dist in found] == ["1.1.2"]
