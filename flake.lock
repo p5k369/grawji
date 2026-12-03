@@ -19,17 +19,17 @@
     "rawji-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1789916105,
-        "narHash": "sha256-Mhg8wm31TOY7UjGDdeJ7e0V6xaJqRpHrZw2CR0J/J/w=",
+        "lastModified": 1796167069,
+        "narHash": "sha256-lIMxYTBdMwIulpcwQffq+535J2M/yZp96PqflO7QIkc=",
         "owner": "pinpox",
         "repo": "rawji",
-        "rev": "02cb559bb1555b3f77e4b246cad06c44cff56c8e",
+        "rev": "1ea431c2ba6ffca812e9a820d580b74db141c9a1",
         "type": "github"
       },
       "original": {
         "owner": "pinpox",
         "repo": "rawji",
-        "rev": "02cb559bb1555b3f77e4b246cad06c44cff56c8e",
+        "rev": "1ea431c2ba6ffca812e9a820d580b74db141c9a1",
         "type": "github"
       }
     },

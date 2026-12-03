@@ -147,7 +147,7 @@ modules:
     sources:
       - type: git
         url: https://github.com/pinpox/rawji.git
-        commit: 02cb559bb1555b3f77e4b246cad06c44cff56c8e
+        commit: 1ea431c2ba6ffca812e9a820d580b74db141c9a1
 
   - name: python3-hatchling
     buildsystem: simple

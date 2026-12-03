@@ -17,8 +17,8 @@ dependencies = [
   "numpy",
   "pyusb",
   "rawpy",
-  # rawji is not on PyPI and does not bump versions
-  "rawji @ git+https://github.com/pinpox/rawji@02cb559bb1555b3f77e4b246cad06c44cff56c8e",
+  # rawji is not on PyPI
+  "rawji @ git+https://github.com/pinpox/rawji@1ea431c2ba6ffca812e9a820d580b74db141c9a1",
 ]
 
 [project.optional-dependencies]
