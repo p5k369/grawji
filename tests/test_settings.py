@@ -13,6 +13,7 @@ def test_defaults():
     settings = load_settings_from_missing()
     assert settings.open_recipe == FROM_IMAGE
     assert settings.export_provenance is True
+    assert settings.carry_edits is True
 
 
 def load_settings_from_missing():
@@ -28,6 +29,7 @@ def test_round_trip(tmp_path):
     save_settings(
         Settings(
             open_recipe="Portra",
+            carry_edits=False,
             sidebar_width=200,
             canvas_background="canvas-white",
             last_folder="/photos/raf",
@@ -39,6 +41,7 @@ def test_round_trip(tmp_path):
     )
     loaded = load_settings(path)
     assert loaded.open_recipe == "Portra"
+    assert loaded.carry_edits is False
     assert loaded.sidebar_width == 200
     assert loaded.canvas_background == "canvas-white"
     assert loaded.last_folder == "/photos/raf"

@@ -106,6 +106,12 @@
               </object>
             </child>
             <child>
+              <object class="AdwSwitchRow" id="carry_edits_row">
+                <property name="title">Carry edits to the next image</property>
+                <property name="subtitle">When off, each image opens with its own in-camera recipe; the exposure always resets per image</property>
+              </object>
+            </child>
+            <child>
               <object class="AdwSwitchRow" id="auto_reconnect_row">
                 <property name="title">Reconnect when a camera appears</property>
                 <property name="subtitle">Reopen the current image automatically on connect</property>

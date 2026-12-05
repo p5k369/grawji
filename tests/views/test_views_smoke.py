@@ -264,6 +264,35 @@ def test_modified_recipe_survives_image_open(
     assert renders == [1]
 
 
+def test_edits_do_not_carry_when_the_setting_is_off(
+    window: Any, monkeypatch: Any
+) -> None:
+    """With carry_edits off the next image gets no carried recipe."""
+    from dataclasses import replace
+
+    from grawji.views import window as window_module
+
+    monkeypatch.setattr(window._render, "render", lambda: None)
+    seen: dict[str, Any] = {}
+    real_plan_open = window_module.plan_open
+
+    def spy(**kwargs: Any) -> Any:
+        seen.update(kwargs)
+        return real_plan_open(**kwargs)
+
+    monkeypatch.setattr(window_module, "plan_open", spy)
+    panel = window.recipe_panel
+    panel.set_active(panel.get_recipe(), "Summer")
+    panel.set_recipe(replace(panel.get_recipe(), film_simulation="Acros"))
+    assert panel.is_modified
+    window._settings.carry_edits = False
+    window._on_opened()
+    assert seen["carry"] is None
+    window._settings.carry_edits = True
+    window._on_opened()
+    assert seen["carry"] is not None
+
+
 def test_open_raf_routes_files_and_folders(
     window: Any, monkeypatch: Any, tmp_path: Any
 ) -> None:

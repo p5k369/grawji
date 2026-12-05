@@ -32,6 +32,10 @@ RAF, and renders follow as you move a control.
   offered.
 - **Exposure per image**, kept apart from the recipe, so one recipe
   fits a whole folder while each frame keeps its own brightness.
+- **Edits carry over**: unsaved recipe changes follow you to the next
+  image in the filmstrip, and only the exposure resets per image. Turn
+  off **Carry edits to the next image** in Preferences → Behavior to
+  start every image from its own in-camera recipe instead.
 - **Hold to peek** at the in-camera original (`\` or hold the eye
   button).
 - **Zoom** up to 800 % with pan, and a navigator on the Info tab's

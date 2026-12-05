@@ -771,7 +771,11 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_opened(self) -> None:
         """Show the first preview, applying the sticky recipe selection."""
         panel = self.recipe_panel
-        carry = panel.get_recipe() if panel.needs_save else None
+        carry = (
+            panel.get_recipe()
+            if panel.needs_save and self._settings.carry_edits
+            else None
+        )
         profile = self._session.profile
         if profile is not None:
             model = self._rendering_model()
