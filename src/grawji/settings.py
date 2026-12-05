@@ -38,6 +38,10 @@ class Settings:
         open_recipe: The sticky recipe selection applied to each opened
             image. FROM_IMAGE loads each image's own in-camera recipe.
             Any other value is a saved recipe name applied to every image.
+        carry_edits: Whether unsaved recipe edits follow to the next
+            opened image. When False, every image starts from its own
+            in-camera recipe (or the sticky selection); the per-image
+            exposure always resets either way.
         sidebar_width: Width of the left side panel in pixels; drag the
             pane handle to 0 to collapse it (remembered across runs).
         canvas_background: Preview background CSS class ("" = themed).
@@ -108,6 +112,7 @@ class Settings:
     """
 
     open_recipe: str = FROM_IMAGE
+    carry_edits: bool = True
     sidebar_width: int = 240
     canvas_background: str = ""
     last_folder: str = ""

@@ -6,7 +6,7 @@
   <ui filename="recipe_panel.ui" sha256="23b424bac0d383e93161561d2a10332a31d1ff9d48404616a685800a2ce2ffc9"/>
   <ui filename="grawji.ui" sha256="cf9aaf73c3ecf4563878de8c8e0119903cdb5b49c6343152221fef149d7ff1b9"/>
   <ui filename="batch_export.ui" sha256="a2179fe58eb83df67efeb1f81836592aadcbb6564009d891ecb6f0c076dfd5b3"/>
-  <ui filename="preferences.ui" sha256="6cfecdc8b2f0a37852eb9becd218b5e9ea1e3490afad948283bcb75708b96881"/>
+  <ui filename="preferences.ui" sha256="932fa5fd9e129162b4a2898db8ae5053267257793ddc72fa2d7fc83554b06fad"/>
   <ui filename="recipe_folder.ui" sha256="7abae1d36ee4b88755f17d5c9be402da8ef50af705b5e2e51bf1090cf68e601d"/>
   <ui filename="camera_pane.ui" sha256="e08b0bdf9ba9c7c8044d224a66ac7348285c3fa250df88db004e19c62b825ae8"/>
   <ui filename="recipe_manager.ui" sha256="2c352b4802f2ddc1c3ada9a419ade8591c17fc5e1d9fe4496814b4127be7a5d3"/>

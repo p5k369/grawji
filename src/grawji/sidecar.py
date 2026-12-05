@@ -1,7 +1,7 @@
 """Per-image sidecar storage.
 
-One sidecar per RAF holds everything grawji knows about that image
-beyond the recipe: the crop/rotate geometry, the per-image EV and the
+One sidecar per RAF holds everything grawji knows about that image:
+the recipe edits, the crop/rotate geometry, the per-image EV and the
 marks.
 The format contract: a top-level "version" plus one key per purpose.
 Readers ignore unknown keys, writers preserve them, and "version"
@@ -12,12 +12,13 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from grawji.crop import CropRotate
 from grawji.marks import Marks
 from grawji.pairs import Source, source_of
+from grawji.recipe import Recipe
 
 SIDECAR_SUFFIX = ".grawji.json"
 
@@ -99,6 +100,32 @@ def summary(raf_path: Path | str) -> Summary:
         has_ev="exposure" in data,
         marks=Marks.from_dict(data.get("marks")),
         source=source_of(data.get("source")),
+    )
+
+
+def load_recipe(raf_path: Path | str) -> Recipe | None:
+    """The RAF's stored recipe edits, or None when never edited.
+
+    The stored recipe carries no exposure: the per-image EV lives in
+    its own "exposure" key, so the recipe's exposure is always zeroed
+    on save and ignored on load.
+    """
+    value = _read(raf_path).get("recipe")
+    if not isinstance(value, dict):
+        return None
+    return replace(Recipe.from_dict(value), exposure=0.0)
+
+
+def save_recipe(raf_path: Path | str, recipe: Recipe | None) -> None:
+    """Store the RAF's recipe edits (None removes the key).
+
+    The exposure is dropped: it is persisted separately under the
+    "exposure" key, and the recipe key is only about the look.
+    """
+    _update(
+        raf_path,
+        "recipe",
+        None if recipe is None else replace(recipe, exposure=0.0).to_dict(),
     )
 
 
