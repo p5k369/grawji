@@ -86,6 +86,16 @@ dial position on the X-E5. Banks can be renamed, and empty banks are
 named after the recipe dropped on them. The camera's settings can also
 be backed up to a file and restored.
 
+The other way round, **Transfer to PC** below the bank list imports the
+camera's own banks into the library: mark the banks with the checkbox at
+the right of each row (or Mark/unmark all; none are marked by default)
+and transfer. Empty banks (no name) are the camera's untouched default
+and cannot be marked. A bank whose look the library already holds is
+skipped and its row says so ("Already in this PC as …"), so a recipe is
+never copied twice under a different name. Reading banks back works on
+the bodies that expose the preset properties over USB (the X-Processor
+5 generation).
+
 This is experimental. It is verified on the X100F, X-T3 and X-E5.
 Bodies sharing their write mechanism (X-Pro2, X-T2, X-T20, X-E3, X-T30
 and the other X-Processor 5 models) should work but are untested. It is

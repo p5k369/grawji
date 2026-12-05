@@ -298,6 +298,31 @@ def read_bank_names(
     return model, read_names(before, layout)
 
 
+def read_bank_recipes(
+    connect: Callable[[], Camera],
+    disconnect: Callable[[Camera], None],
+    *,
+    run_setup: bool = True,
+) -> tuple[str | None, list[tuple[str, Recipe]] | None]:
+    """Return the body's model and its bank (name, recipe) pairs.
+
+    The second element is None when the body's banks cannot be read
+    back: only the gen5 preset-property path supports reading full
+    recipes, the settings-blob path is write-only for them.
+    """
+    cam = connect()
+    try:
+        info = setup(cam) if run_setup else DeviceInfo()
+        if not camera_presets.supports_presets(info.props):
+            return info.model, None
+        caps = capabilities_for_model(info.model)
+        return info.model, camera_presets.read_preset_recipes(
+            cam, num_slots=caps.num_bank_slots
+        )
+    finally:
+        disconnect(cam)
+
+
 def transfer_recipes(
     connect: Callable[[], Camera],
     disconnect: Callable[[Camera], None],
@@ -507,6 +532,7 @@ __all__ = [
     "parse_device_info",
     "read_backup",
     "read_bank_names",
+    "read_bank_recipes",
     "restore_backup",
     "setup",
     "transfer_fs_recipes",

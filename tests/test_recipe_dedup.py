@@ -96,3 +96,18 @@ def test_canonical_look_is_hashable_and_stable():
     b = canonical_look(Recipe(film_simulation="Velvia", color=1, exposure=2.0))
     assert a == b
     assert len({a, b}) == 1
+
+
+def test_find_same_look_returns_the_matching_name():
+    """A recipe with the same look is found under any name."""
+    from grawji.recipe_dedup import find_same_look
+
+    recipes = {
+        "Punchy": Recipe(film_simulation="Velvia", color=2),
+        "Soft": Recipe(film_simulation="Astia"),
+    }
+    assert (
+        find_same_look(recipes, Recipe(film_simulation="Velvia", color=2))
+        == "Punchy"
+    )
+    assert find_same_look(recipes, Recipe(film_simulation="Provia")) is None

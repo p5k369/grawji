@@ -19,7 +19,12 @@ from grawji.recipe import Recipe
 from grawji.recipe_dedup import find_duplicate_recipes
 from grawji.recipe_text import recipe_summary
 from grawji.recipes import HOTKEYS, UNGROUPED, RecipeLibrary, recipe_matches
-from grawji.views.camera_pane import CameraPane, CarrierHooks
+from grawji.views.camera_pane import (
+    CameraPane,
+    CarrierHooks,
+    ImportBanks,
+    LoadBankRecipes,
+)
 from grawji.views.recipe_details import DetailActions, RecipeDetails, Shown
 from grawji.views.recipe_folder import RecipeFolder
 from grawji.views.recipe_row import Fit, RecipeRow, RowContent
@@ -55,6 +60,8 @@ class RecipeManagerHost(Protocol):
     load_bank_names: (
         Callable[[Callable[[str | None, list[str]], None]], None] | None
     )
+    load_bank_recipes: LoadBankRecipes | None
+    import_banks: ImportBanks | None
     carriers_for: Callable[[str], dict[int, str]] | None
     add_carrier: Callable[[str, str], str | None] | None
     forget_carrier: Callable[[str, int], None] | None
@@ -242,6 +249,8 @@ class RecipeManagerDialog(Adw.Dialog):
             caps=self._caps,
             get_model=host.get_model,
             load_bank_names=host.load_bank_names,
+            load_bank_recipes=host.load_bank_recipes,
+            import_banks=host.import_banks,
             take_dragged=self._take_dragged,
             carrier=(
                 CarrierHooks(
@@ -283,6 +292,7 @@ class RecipeManagerDialog(Adw.Dialog):
         self._refresh_tryout_button()
         self._apply_search()
         self._refresh_pictures_button()
+        self.camera_pane.refresh_import_notes()
         self.select_names([n for n in self._selected if n in self._rows])
 
     def _add_group(self, folder: str, title: str, names: list[str]) -> None:
@@ -793,6 +803,12 @@ class RecipeManagerDialog(Adw.Dialog):
         """Forward the loaded body model and bank names to the pane."""
         self.camera_pane.set_bank_names(model, names)
         self._show_details()
+
+    def on_banks_imported(self) -> None:
+        """Refresh the pane's duplicate notes after a camera import."""
+        self.camera_pane.refresh_import_notes()
+        self.camera_pane.clear_picks()
+        self.refresh()
 
     def _take_dragged(self) -> str | None:
         """Return and consume the recipe row currently being dragged."""

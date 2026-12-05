@@ -9,14 +9,17 @@ opcode.
 
 from __future__ import annotations
 
+from typing import Any
+
 import rawji
 from rawji.fuji_enums import (
     ChromeEffect,
+    ColorSpace,
     GrainEffect,
     GrainEffectSize,
     grain_effect_code,
 )
-from rawji.fuji_profile import encode_noise_reduction
+from rawji.fuji_profile import decode_noise_reduction, encode_noise_reduction
 
 from grawji.camera.backup_recipe import BackupWriteError
 from grawji.recipe import Recipe
@@ -255,3 +258,162 @@ def readback_matches(prop: int, wrote: int, read: int) -> bool:
         PROP_CLARITY,
     )
     return prop in sentinel_props and read == UNSET_SENTINEL
+
+
+# The properties that make up a slot's recipe, in X RAW Studio order
+# (passthrough properties excluded). Reading these back decodes a bank.
+RECIPE_PROPS: tuple[int, ...] = (
+    PROP_DYNAMIC_RANGE,
+    PROP_FILM_SIMULATION,
+    PROP_MONO_WC,
+    PROP_MONO_MG,
+    PROP_GRAIN,
+    PROP_COLOR_CHROME,
+    PROP_COLOR_CHROME_BLUE,
+    PROP_SMOOTH_SKIN,
+    PROP_WHITE_BALANCE,
+    PROP_WB_COLOR_TEMP,
+    PROP_WB_SHIFT_R,
+    PROP_WB_SHIFT_B,
+    PROP_HIGHLIGHT,
+    PROP_SHADOW,
+    PROP_COLOR,
+    PROP_SHARPNESS,
+    PROP_NOISE_REDUCTION,
+    PROP_CLARITY,
+    PROP_COLOR_SPACE,
+)
+
+_FILM_SIM_NAMES = {int(sim): sim.name for sim in rawji.FilmSimulation}
+_DR_NAMES = {value: name for name, value in _DR_PERCENT.items()}
+
+
+def _signed16(value: int) -> int:
+    """Read a u16 wire value as the signed value it encodes."""
+    return value - 0x10000 if value >= UNSET_SENTINEL else value
+
+
+def _enum_name(enum_cls: Any, value: int | None, fallback: str) -> str:
+    """The member name for an enum value, or the fallback."""
+    if value is None:
+        return fallback
+    try:
+        return str(enum_cls(value).name)
+    except ValueError:
+        return fallback
+
+
+def _tone10(props: dict[int, int], prop: int) -> float:
+    """Decode a *10 half-step tone value; unset reads as 0."""
+    value = props.get(prop)
+    if value is None or value == UNSET_SENTINEL:
+        return 0.0
+    return round(_signed16(value) / 5) / 2
+
+
+def _int10(props: dict[int, int], prop: int) -> int:
+    """Decode a *10 integer value (color, sharpness, clarity); unset is 0."""
+    value = props.get(prop)
+    if value is None or value == UNSET_SENTINEL:
+        return 0
+    return round(_signed16(value) / 10)
+
+
+def _grain_decode(code: int | None) -> tuple[str, str]:
+    """The (effect, size) a combined grain code holds."""
+    if (
+        code is None
+        or code in _GRAIN_OFF_STORED
+        or code == int(GrainEffect.Off)
+    ):
+        return "Off", "Small"
+    effect = {2: "Weak", 3: "Strong", 4: "Weak", 5: "Strong"}.get(code)
+    if effect is None:
+        return "Off", "Small"
+    size = "Large" if code in (4, 5) else "Small"
+    return effect, size
+
+
+def decode_recipe(props: dict[int, int]) -> Recipe:
+    """Decode a slot's recipe properties into a Recipe (inverse of encode).
+
+    Args:
+        props: The property values read for one slot; missing or unset
+            (0x8000) values fall back to the Recipe defaults. The
+            exposure is not stored in a preset and stays 0.
+
+    Returns:
+        The recipe the slot holds.
+    """
+    defaults = Recipe()
+    sim_raw = props.get(PROP_FILM_SIMULATION)
+    sim = (
+        _FILM_SIM_NAMES.get(sim_raw, defaults.film_simulation)
+        if sim_raw is not None
+        else defaults.film_simulation
+    )
+    is_mono_toning = sim.startswith(_MONO_TONING_PREFIXES)
+    grain, grain_size = _grain_decode(props.get(PROP_GRAIN))
+    kelvin = props.get(PROP_WB_COLOR_TEMP)
+    dr_raw = props.get(PROP_DYNAMIC_RANGE)
+    return Recipe(
+        film_simulation=sim,
+        white_balance=_enum_name(
+            rawji.WhiteBalance,
+            props.get(PROP_WHITE_BALANCE),
+            defaults.white_balance,
+        ),
+        dynamic_range=(
+            _DR_NAMES.get(dr_raw, defaults.dynamic_range)
+            if dr_raw is not None
+            else defaults.dynamic_range
+        ),
+        grain=grain,
+        grain_size=grain_size,
+        color_chrome=_enum_name(
+            ChromeEffect, props.get(PROP_COLOR_CHROME), defaults.color_chrome
+        ),
+        color_chrome_blue=_enum_name(
+            ChromeEffect,
+            props.get(PROP_COLOR_CHROME_BLUE),
+            defaults.color_chrome_blue,
+        ),
+        smooth_skin=_enum_name(
+            ChromeEffect, props.get(PROP_SMOOTH_SKIN), defaults.smooth_skin
+        ),
+        exposure=0.0,
+        highlights=_tone10(props, PROP_HIGHLIGHT),
+        shadows=_tone10(props, PROP_SHADOW),
+        color=(
+            0
+            if is_mono_toning or sim == "Sepia"
+            else _int10(props, PROP_COLOR)
+        ),
+        sharpness=_int10(props, PROP_SHARPNESS),
+        noise_reduction=decode_noise_reduction(
+            props.get(PROP_NOISE_REDUCTION, 0x2000)
+        ),
+        clarity=_int10(props, PROP_CLARITY),
+        wb_shift_r=(
+            _signed16(props[PROP_WB_SHIFT_R])
+            if PROP_WB_SHIFT_R in props
+            and props[PROP_WB_SHIFT_R] != UNSET_SENTINEL
+            else 0
+        ),
+        wb_shift_b=(
+            _signed16(props[PROP_WB_SHIFT_B])
+            if PROP_WB_SHIFT_B in props
+            and props[PROP_WB_SHIFT_B] != UNSET_SENTINEL
+            else 0
+        ),
+        color_temp=kelvin if kelvin and kelvin > 0 else defaults.color_temp,
+        color_space=_enum_name(
+            ColorSpace, props.get(PROP_COLOR_SPACE), defaults.color_space
+        ),
+        mono_warm_cool=(
+            0 if not is_mono_toning else _int10(props, PROP_MONO_WC)
+        ),
+        mono_magenta_green=(
+            0 if not is_mono_toning else _int10(props, PROP_MONO_MG)
+        ),
+    )

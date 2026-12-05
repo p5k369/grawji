@@ -279,6 +279,7 @@ class MainWindow(Adw.ApplicationWindow):
             get_capabilities=self._current_capabilities,
             get_model=camera_info.detect_camera,
             load_bank_names=self._camera_ops.load_bank_names,
+            load_bank_recipes=self._camera_ops.load_bank_recipes,
             carriers_for=self._carriers_for,
             add_carrier=self._add_carrier,
             forget_carrier=self._forget_carrier,

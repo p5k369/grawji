@@ -18,6 +18,8 @@ from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk
 from grawji.camera import compatibility as compat
 from grawji.camera import fs_recipe
 from grawji.camera.capabilities import capabilities_for_model
+from grawji.recipe import Recipe
+from grawji.recipe_dedup import find_same_look
 from grawji.recipes import RecipeLibrary
 from grawji.views.bank_row import BankRow
 from grawji.views.carrier_row import CarrierRow
@@ -32,6 +34,13 @@ _UI = (
 
 # Referencing the class registers GrawjiBankRow's thumbnail type.
 _ = BankRow
+
+# Reads the body's bank (name, recipe) pairs off the main thread.
+LoadBankRecipes = Callable[
+    [Callable[[str | None, list[tuple[str, Recipe]] | None], None]], None
+]
+# Stores the marked banks' recipes in the library.
+ImportBanks = Callable[[dict[int, tuple[str, Recipe]]], None]
 
 # Camera-family hero
 _HERO_PX = 36
@@ -118,6 +127,9 @@ class CameraPane(Gtk.Box):
     camera_stack = Gtk.Template.Child()
     candidate_label = Gtk.Template.Child()
     bank_list = Gtk.Template.Child()
+    import_box = Gtk.Template.Child()
+    mark_all_button = Gtk.Template.Child()
+    import_button = Gtk.Template.Child()
     fs_section = Gtk.Template.Child()
     fs_list = Gtk.Template.Child()
     carrier_section = Gtk.Template.Child()
@@ -138,11 +150,17 @@ class CameraPane(Gtk.Box):
         self._load_bank_names: (
             Callable[[Callable[[str | None, list[str]], None]], None] | None
         ) = None
+        self._load_bank_recipes: LoadBankRecipes | None = None
+        self._import_banks: ImportBanks | None = None
         self._take_dragged: Callable[[], str | None] = lambda: None
         self._built_model: str | None = None
         self._banks: list[BankRow] = []
         self._bank_names_loaded = False
         self._bank_recipe: dict[int, str] = {}
+        self._bank_recipes: list[tuple[str, Recipe]] = []
+        self._banks_loaded = False
+        self.mark_all_button.connect("clicked", self._on_mark_all)
+        self.import_button.connect("clicked", self._on_import_clicked)
         self._fs_cards: list[BankRow] = []
         self._fs_recipe: dict[int, str] = {}
         self._carrier: CarrierHooks | None = None
@@ -160,7 +178,7 @@ class CameraPane(Gtk.Box):
             "clicked", self._on_use_current_carrier
         )
 
-    def wire(
+    def wire(  # noqa: PLR0913
         self,
         *,
         library: RecipeLibrary,
@@ -171,6 +189,8 @@ class CameraPane(Gtk.Box):
         ),
         take_dragged: Callable[[], str | None],
         carrier: CarrierHooks | None = None,
+        load_bank_recipes: LoadBankRecipes | None = None,
+        import_banks: ImportBanks | None = None,
     ) -> None:
         """Connect the pane to the dialog's collaborators.
 
@@ -185,6 +205,10 @@ class CameraPane(Gtk.Box):
                 row currently being dragged, or None.
             carrier: How to read and register the body's carrier for
                 cross-body conversion.
+            load_bank_recipes: Reads the banks' (name, recipe) pairs off
+                the main thread, or None when unsupported.
+            import_banks: Stores the marked banks' recipes in the
+                library, or None.
         """
         self._library = library
         self._caps = caps
@@ -192,6 +216,8 @@ class CameraPane(Gtk.Box):
         self._load_bank_names = load_bank_names
         self._take_dragged = take_dragged
         self._carrier = carrier
+        self._load_bank_recipes = load_bank_recipes
+        self._import_banks = import_banks
 
     def refresh(self) -> bool:
         """Show the connected body's banks, or a placeholder.
@@ -209,6 +235,8 @@ class CameraPane(Gtk.Box):
         self._populate(model)
         if self._load_bank_names is not None:
             self._load_bank_names(self.set_bank_names)
+        if self._load_bank_recipes is not None:
+            self._load_bank_recipes(self.set_bank_recipes)
         return True
 
     def _populate(self, model: str) -> None:
@@ -216,6 +244,7 @@ class CameraPane(Gtk.Box):
         self._built_model = model
         self._bank_recipe.clear()
         self._fs_recipe.clear()
+        self._bank_recipes = []
         for row in self._banks:
             self.bank_list.remove(row)
         for row in self._fs_cards:
@@ -230,10 +259,25 @@ class CameraPane(Gtk.Box):
             row = BankRow(f"C{slot + 1}")
             row.edit_button.connect("clicked", self._on_rename_bank, slot)
             row.clear_button.connect("clicked", self._on_unassign_bank, slot)
+            row.pick_check.connect("toggled", self._on_pick_toggled)
             row.connect("activated", self._on_bank_activated, slot)
             self._add_drop(row, self._on_bank_drop, slot)
             self.bank_list.append(row)
             self._banks.append(row)
+        # Show the import controls at once, while the banks' recipes
+        # are still being read off the camera; set_bank_recipes then
+        # finalizes them (or hides them on bodies that cannot serve).
+        self._banks_loaded = False
+        if self._load_bank_recipes is not None:
+            for row in self._banks:
+                row.set_pickable(True)
+                row.set_import_note("")
+            self.import_box.set_visible(True)
+        else:
+            for row in self._banks:
+                row.set_pickable(False)
+            self.import_box.set_visible(False)
+        self._update_import()
         self._build_fs_section(model)
         self.set_candidate(self._candidate)
         self._update_transfer()
@@ -349,6 +393,99 @@ class CameraPane(Gtk.Box):
             bank.loaded = name
             bank.dropped = None
         self._update_transfer()
+
+    def set_bank_recipes(
+        self, model: str | None, banks: list[tuple[str, Recipe]] | None
+    ) -> None:
+        """Show the banks' stored recipes as pickable rows.
+
+        banks is None when the body cannot serve full recipes; the
+        import controls then stay hidden. Banks without a name hold
+        the camera's untouched default and are not pickable.
+        """
+        if model and model != self._built_model:
+            self._populate(model)
+        self._banks_loaded = banks is not None
+        if banks is None:
+            self._bank_recipes = []
+            for row in self._banks:
+                row.set_pickable(False)
+                row.set_import_note("")
+            self.import_box.set_visible(False)
+            self._update_import()
+            return
+        self._bank_recipes = list(banks)
+        for row, (name, recipe) in zip(
+            self._banks, self._bank_recipes, strict=False
+        ):
+            if name:
+                row.set_pickable(True)
+                row.set_import_note(self._duplicate_note(recipe))
+            else:
+                row.set_pickable(False)
+                row.set_import_note("Empty bank")
+        self.import_box.set_visible(True)
+        self._update_import()
+
+    def refresh_import_notes(self) -> None:
+        """Recompute the "already on this PC" notes after a library change."""
+        for row, (_name, recipe) in zip(
+            self._banks, self._bank_recipes, strict=False
+        ):
+            if row.pickable:
+                row.set_import_note(self._duplicate_note(recipe))
+
+    def clear_picks(self) -> None:
+        """Unmark every pickable bank row."""
+        for row in self._banks:
+            if row.pickable:
+                row.set_picked(False)
+        self._update_import()
+
+    def _duplicate_note(self, recipe: Recipe) -> str:
+        """The note shown when the library already holds this look."""
+        if self._library is None:
+            return ""
+        existing = {
+            name: found
+            for name in self._library.names
+            if (found := self._library.get(name)) is not None
+        }
+        same = find_same_look(existing, recipe)
+        return f"Already in this PC as “{same}”" if same else ""
+
+    def _on_pick_toggled(self, _check: Any) -> None:
+        """Recount the marked banks after a row's checkbox flips."""
+        self._update_import()
+
+    def _on_mark_all(self, _button: Any) -> None:
+        """Mark every pickable bank, or unmark them all."""
+        rows = [row for row in self._banks if row.pickable]
+        mark = not (rows and all(row.picked for row in rows))
+        for row in rows:
+            row.set_picked(mark)
+        self._update_import()
+
+    def _update_import(self) -> None:
+        """Offer Transfer to PC, with a count, only when banks are marked."""
+        count = sum(row.picked for row in self._banks if row.pickable)
+        self.import_button.set_label(
+            f"Transfer {count} to PC" if count else "Transfer to PC"
+        )
+        self.import_button.set_sensitive(
+            self._banks_loaded and count > 0 and not self._busy
+        )
+
+    def _on_import_clicked(self, _button: Any) -> None:
+        """Hand the marked banks' recipes to the import callback."""
+        picked = {
+            slot: self._bank_recipes[slot]
+            for slot, row in enumerate(self._banks)
+            if row.pickable and row.picked
+        }
+        if picked and self._import_banks is not None:
+            self._import_banks(picked)
+        self.clear_picks()
 
     def _build_fs_section(self, model: str | None) -> None:
         """Add FS1-FSn dial rows if this body has an FS layout."""

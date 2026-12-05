@@ -648,3 +648,120 @@ def test_selecting_a_recipe_opens_its_folder(tmp_path: Any) -> None:
     dialog.select_names(["Acros look"])
     assert group.rows.get_visible()
     assert not dialog._library.is_collapsed("Mono")
+
+
+def _banks(*pairs: tuple[str, Recipe]) -> list[tuple[str, Recipe]]:
+    """Pad a bank list to seven slots with empty defaults."""
+    out = list(pairs)
+    while len(out) < 7:
+        out.append(("", Recipe()))
+    return out
+
+
+def _pane_with_banks(tmp_path, banks, *, with_acros=True):
+    """A manager dialog whose pane serves the given bank recipes."""
+    from grawji.views.recipe_manager import RecipeManagerDialog
+
+    library = RecipeLibrary(tmp_path / "recipes.json")
+    if with_acros:
+        library.add("Acros look", Recipe(film_simulation="Acros"))
+    imported: dict[int, Any] = {}
+    host = StubManagerHost(
+        get_capabilities=lambda: capabilities_for_model("X-E5"),
+        get_model=lambda: "X-E5",
+        import_banks=imported.update,
+    )
+    dialog = RecipeManagerDialog(library=library, host=host)
+    pump()
+    dialog.camera_pane.set_bank_recipes("X-E5", banks)
+    return dialog, imported
+
+
+def test_bank_recipes_enable_transfer_to_pc(tmp_path: Any) -> None:
+    """Named bank recipes become pickable rows with a Transfer to PC."""
+    banks = _banks(
+        ("BW", Recipe(film_simulation="Acros")),
+        ("Color", Recipe(film_simulation="Velvia", color=2)),
+    )
+    dialog, imported = _pane_with_banks(tmp_path, banks)
+    pane = dialog.camera_pane
+    assert pane.import_box.get_visible()
+    # Named banks offer the checkbox, empty banks do not.
+    assert pane._banks[0].pickable and pane._banks[1].pickable
+    assert not any(row.pickable for row in pane._banks[2:])
+    assert pane._banks[2].get_subtitle() == "Empty bank"
+    assert not pane.import_button.get_sensitive()
+    assert pane.import_button.get_label() == "Transfer to PC"
+    # The Acros bank is already on this PC under another name.
+    assert "Already in this PC as" in pane._banks[0].get_subtitle()
+    assert "Acros look" in pane._banks[0].get_subtitle()
+    assert "Already in this PC" not in pane._banks[1].get_subtitle()
+    # Mark/unmark all marks every pickable row and arms the button.
+    pane.mark_all_button.emit("clicked")
+    assert all(row.picked for row in pane._banks[:2])
+    assert pane.import_button.get_sensitive()
+    assert pane.import_button.get_label() == "Transfer 2 to PC"
+    # Transfer to PC hands the marked banks over and clears the marks.
+    pane.import_button.emit("clicked")
+    assert sorted(imported) == [0, 1]
+    assert imported[0] == ("BW", banks[0][1])
+    assert not any(row.picked for row in pane._banks)
+    assert not pane.import_button.get_sensitive()
+    # Clicking again unmarks everything.
+    pane.mark_all_button.emit("clicked")
+    pane.mark_all_button.emit("clicked")
+    assert not any(row.picked for row in pane._banks)
+
+
+def test_duplicate_note_follows_library_changes(tmp_path: Any) -> None:
+    """Deleting the local duplicate removes the "already here" note."""
+    banks = _banks(("BW", Recipe(film_simulation="Acros")))
+    dialog, _imported = _pane_with_banks(tmp_path, banks)
+    pane = dialog.camera_pane
+    assert "Acros look" in pane._banks[0].get_subtitle()
+    dialog._library.remove(["Acros look"])
+    dialog.refresh()
+    assert "Already in this PC" not in pane._banks[0].get_subtitle()
+
+
+def test_bank_recipes_none_hides_the_import_controls(tmp_path: Any) -> None:
+    """A body that cannot serve recipes gets no Transfer to PC."""
+    dialog = _dialog(tmp_path, model="X-T3")
+    pane = dialog.camera_pane
+    pane.set_bank_recipes("X-T3", None)
+    assert not pane.import_box.get_visible()
+    assert not any(row.pickable for row in pane._banks)
+
+
+def test_import_controls_appear_with_the_dialog_not_after(
+    tmp_path: Any,
+) -> None:
+    """The checkboxes and buttons show at once, before the USB read lands."""
+    from grawji.views.recipe_manager import RecipeManagerDialog
+
+    library = RecipeLibrary(tmp_path / "recipes.json")
+    host = StubManagerHost(
+        get_capabilities=lambda: capabilities_for_model("X-E5"),
+        get_model=lambda: "X-E5",
+        load_bank_recipes=lambda on_loaded: None,  # never answers
+        import_banks=lambda slots: None,
+    )
+    dialog = RecipeManagerDialog(library=library, host=host)
+    pump()
+    pane = dialog.camera_pane
+    assert pane.import_box.get_visible()
+    assert all(row.pickable for row in pane._banks)
+    assert pane.mark_all_button.get_label() == "Mark/unmark all"
+    # Marking works, but Transfer stays off until the banks are read.
+    pane.mark_all_button.emit("clicked")
+    assert pane.import_button.get_label() == "Transfer 7 to PC"
+    assert not pane.import_button.get_sensitive()
+    # When the read lands, empty banks lose their checkbox.
+    pane.set_bank_recipes(
+        "X-E5", _banks(("BW", Recipe(film_simulation="Acros")))
+    )
+    assert pane._banks[0].pickable
+    assert not any(row.pickable for row in pane._banks[1:])
+    assert pane._banks[1].get_subtitle() == "Empty bank"
+    assert pane.import_button.get_label() == "Transfer 1 to PC"
+    assert pane.import_button.get_sensitive()

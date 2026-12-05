@@ -771,6 +771,21 @@ class CameraSession:
             self._model = model or self._model
             return model, names
 
+    def read_bank_recipes(
+        self,
+    ) -> tuple[str | None, list[tuple[str, Recipe]] | None]:
+        """Return the model and the body's bank (name, recipe) pairs.
+
+        The bank list is None when the body's banks cannot be read back.
+        """
+        with self._lock:
+            self._close_locked()
+            model, banks = camera_backup.read_bank_recipes(
+                self._connect_backup, self._safe_disconnect
+            )
+            self._model = model or self._model
+            return model, banks
+
     def _connect_backup(self) -> Any:
         """Connect a fresh camera for one backup phase, with one retry."""
         for attempt in (1, 2):

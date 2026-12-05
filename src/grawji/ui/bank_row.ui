@@ -43,5 +43,12 @@
         </style>
       </object>
     </child>
+    <child type="suffix">
+      <object class="GtkCheckButton" id="pick_check">
+        <property name="tooltip-text">Mark this bank for transfer to the PC</property>
+        <property name="valign">center</property>
+        <property name="visible">false</property>
+      </object>
+    </child>
   </template>
 </interface>

@@ -37,6 +37,8 @@ class StubManagerHost:
         self.get_capabilities = None
         self.get_model = None
         self.load_bank_names = None
+        self.load_bank_recipes = None
+        self.import_banks = None
         self.carriers_for = None
         self.add_carrier = None
         self.forget_carrier = None

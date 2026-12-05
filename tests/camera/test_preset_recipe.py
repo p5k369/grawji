@@ -194,3 +194,68 @@ def test_readback_matches_accepts_the_storage_quirks():
     assert readback_matches(PROP_NOISE_REDUCTION, 0x8000, 0x8000)
     assert readback_matches(PROP_HIGHLIGHT, 15, UNSET_SENTINEL)
     assert not readback_matches(PROP_FILM_SIMULATION, 2, UNSET_SENTINEL)
+
+
+def test_decode_round_trips_a_full_recipe():
+    """Encode then decode gives the same recipe, exposure aside."""
+    from dataclasses import replace
+
+    from grawji.camera.preset_recipe import (
+        PROP_COLOR_SPACE,
+        decode_recipe,
+    )
+
+    recipe = Recipe(
+        film_simulation="Velvia",
+        dynamic_range="DR400",
+        grain="Strong",
+        grain_size="Large",
+        color_chrome="Strong",
+        color_chrome_blue="Weak",
+        white_balance="Temperature",
+        color_temp=4500,
+        wb_shift_r=-3,
+        wb_shift_b=5,
+        highlights=-1.5,
+        shadows=2.0,
+        color=-2,
+        sharpness=3,
+        noise_reduction=2,
+        clarity=-4,
+        color_space="AdobeRGB",
+        exposure=1.5,
+    )
+    base = {PROP_COLOR_SPACE: 2}
+    props = _as_dict(encode_recipe(recipe, base=base))
+    decoded = decode_recipe(props)
+    assert decoded == replace(recipe, exposure=0.0)
+
+
+def test_decode_round_trips_mono_toning_without_color():
+    """A mono recipe decodes with color 0, as the preset omits it."""
+    from dataclasses import replace
+
+    from grawji.camera.preset_recipe import decode_recipe
+
+    recipe = Recipe(
+        film_simulation="Acros",
+        mono_warm_cool=10,
+        mono_magenta_green=-5,
+        color=3,
+    )
+    decoded = decode_recipe(_as_dict(encode_recipe(recipe)))
+    assert decoded == replace(recipe, exposure=0.0, color=0)
+
+
+def test_decode_treats_unset_and_missing_props_as_defaults():
+    """A slot that never stored tones reads back as zeroes."""
+    from grawji.camera.preset_recipe import decode_recipe
+
+    decoded = decode_recipe(
+        {PROP_FILM_SIMULATION: 2, PROP_HIGHLIGHT: UNSET_SENTINEL}
+    )
+    assert decoded.film_simulation == "Velvia"
+    assert decoded.highlights == 0.0
+    assert decoded.shadows == 0.0
+    assert decoded.exposure == 0.0
+    assert decoded.grain == "Off"
