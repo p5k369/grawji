@@ -1,6 +1,7 @@
 """Tests for camera detection and camera-error classification."""
 
 import usb.core
+from rawji.fuji_usb import CameraBusyError, RafRejectedError
 
 from grawji.camera.camera_info import (
     detect_camera,
@@ -56,6 +57,11 @@ def test_stuck_on_device_busy():
     assert is_camera_stuck(RuntimeError("PTP error 0x2019")) is True
 
 
+def test_stuck_on_rawjis_busy_error():
+    """The busy error rawji raises counts whatever its message says."""
+    assert is_camera_stuck(CameraBusyError("busy")) is True
+
+
 def test_not_stuck_on_other_errors():
     """Ordinary failures are not misread as a hung camera."""
     assert is_camera_stuck(RuntimeError("PTP error 0x2002")) is False
@@ -79,6 +85,11 @@ def test_not_disconnected_on_other_errors():
 def test_foreign_raf_on_general_error():
     """PTP 0x2002 at send/get-profile means a RAF from another body."""
     assert is_foreign_raf(OSError("get_profile failed: 0x2002")) is True
+
+
+def test_foreign_raf_on_rawjis_rejection_error():
+    """The rejection rawji raises counts whatever its message says."""
+    assert is_foreign_raf(RafRejectedError("rejected")) is True
 
 
 def test_foreign_raf_matches_uppercase_code():

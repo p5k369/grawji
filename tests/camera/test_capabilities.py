@@ -3,9 +3,11 @@
 import struct
 
 import pytest
+from rawji.fuji_enums import ANY_KELVIN_MODELS
 from rawji.fuji_profile import create_profile_simple
 
 from grawji.camera.capabilities import (
+    _MODEL_CAPABILITIES,
     BASELINE,
     FILM_SIMULATIONS,
     can_carry,
@@ -19,6 +21,16 @@ from grawji.camera.core import FILM_SIM_CODES
 def test_film_simulations_match_rawjis_enum():
     """The hand-ordered film-sim tuple covers rawji's enum completely."""
     assert set(FILM_SIMULATIONS) == set(FILM_SIM_CODES)
+
+
+def test_freeform_kelvin_bodies_match_rawjis_list():
+    """The bodies with free Kelvin are exactly the ones rawji lists."""
+    freeform = {
+        model
+        for model, caps in _MODEL_CAPABILITIES.items()
+        if caps.wb_temp_freeform
+    }
+    assert freeform == ANY_KELVIN_MODELS
 
 
 def _profile_with_iopcode(iopcode: str) -> bytes:
