@@ -49,6 +49,23 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.1" date="2026-12-05">
+      <description>
+        <p>Version 0.9.1 brings smoother batch exports, a more responsive filmstrip, and safer recipe handling.</p>
+        <ul>
+          <li>The photo you had open is put back on the camera after a batch export</li>
+          <li>A batch export is now reported as finished even when the open photo does not come back</li>
+          <li>The file view and sidecar stay correct when a move fails</li>
+          <li>The filmstrip now glides to the right as fast as it does to the left</li>
+          <li>A filmstrip glide stops as soon as you press the opposite arrow key</li>
+          <li>Arrow keys are left to sliders while a dialog or popover is open</li>
+          <li>FP profiles are exported with the lens optimizer turned on</li>
+          <li>A recipe keeps its picture when the image changes in the meantime</li>
+          <li>Your recipe library is preserved when a save fails or the file is damaged, and the app still starts with a damaged library, keeping every copy of it</li>
+          <li>The recipe library is written only once after a run of pictures</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.0" date="2026-11-22">
       <description>
         <p>This release brings a reworked recipe manager and broader camera support.</p>
