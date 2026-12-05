@@ -10,13 +10,16 @@ import pytest
 from grawji.crop import CropRotate
 from grawji.marks import Label, Marks
 from grawji.pairs import Source
+from grawji.recipe import Recipe
 from grawji.sidecar import (
     load_crop,
     load_exposure,
     load_marks,
+    load_recipe,
     save_crop,
     save_exposure,
     save_marks,
+    save_recipe,
     save_source,
     sidecar_path,
     summary,
@@ -149,3 +152,24 @@ def test_sidecar_source_lives_beside_the_rest(tmp_path: Path) -> None:
     assert summary(raf).source is Source.CAMERA
     save_source(raf, None)
     assert not sidecar_path(raf).exists()
+
+
+def test_sidecar_recipe_round_trip(tmp_path: Path) -> None:
+    """Recipe edits live in the sidecar's own key, EV excluded."""
+    raf = tmp_path / "DSCF0013.RAF"
+    raf.write_bytes(b"raf")
+    assert load_recipe(raf) is None
+    recipe = Recipe(film_simulation="Acros", shadows=2.0, exposure=1.5)
+    save_recipe(raf, recipe)
+    stored = load_recipe(raf)
+    assert stored is not None
+    assert stored.film_simulation == "Acros"
+    assert stored.shadows == 2.0
+    assert stored.exposure == 0.0
+    data = json.loads(sidecar_path(raf).read_text(encoding="utf-8"))
+    assert data["recipe"]["exposure"] == 0.0
+    save_exposure(raf, 1.5)
+    assert load_recipe(raf) == stored
+    save_recipe(raf, None)
+    assert load_recipe(raf) is None
+    assert load_exposure(raf) == 1.5

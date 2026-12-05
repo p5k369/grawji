@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable
+from dataclasses import replace
 from functools import partial
 from importlib import resources
 from pathlib import Path
@@ -710,6 +711,7 @@ class MainWindow(Adw.ApplicationWindow):
             quiet: A failed camera open logs instead of raising a
                 dialog.
         """
+        self._persist_recipe_edits()
         self._nav.update()
         self._render.flush()
         self._generation += 1
@@ -725,6 +727,23 @@ class MainWindow(Adw.ApplicationWindow):
         """Take the image's stored crop and exposure as its load starts."""
         self.preview_view.set_crop(sidecar.load_crop(raf_path))
         self._exposure.begin(sidecar.load_exposure(raf_path))
+
+    def _persist_recipe_edits(self) -> None:
+        """Store the open image's recipe edits in its sidecar.
+
+        Only without edit carrying: with carrying on, unsaved edits
+        travel in memory and must not be stamped onto every image they
+        pass through. The EV stays in the sidecar's own exposure key.
+        """
+        if (
+            self._raf_path is None
+            or self._settings.carry_edits
+            or not self.recipe_panel.needs_save
+        ):
+            return
+        recipe = replace(self.recipe_panel.get_recipe(), exposure=0.0)
+        sidecar.save_recipe(self._raf_path, recipe)
+        self._filmstrip.refresh_badges(str(self._raf_path))
 
     def _camera_present(self) -> bool:
         """Whether a camera is there to open a RAF on."""
@@ -794,6 +813,11 @@ class MainWindow(Adw.ApplicationWindow):
             shot=shot,
             stored_ev=self._exposure.stored,
             carry=carry,
+            stored=(
+                sidecar.load_recipe(self._raf_path)
+                if self._raf_path is not None
+                else None
+            ),
             selection=selection,
             saved=(
                 None
@@ -1228,8 +1252,12 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_close_request(self, _window: Any) -> bool:
         """Persist window size, stop the worker, then allow closing."""
         if self.recipe_panel.needs_save and not self._close_confirmed:
-            self._recipes.confirm_discard(self._close_discarded)
-            return True
+            if self._settings.carry_edits:
+                self._recipes.confirm_discard(self._close_discarded)
+                return True
+            # Without carrying the edits live in the sidecar, so there
+            # is nothing left to ask about: store them and close.
+            self._persist_recipe_edits()
         self._render.flush()
         self._settings.window_width = self.get_width()
         self._settings.window_height = self.get_height()

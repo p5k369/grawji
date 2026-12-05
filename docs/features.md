@@ -34,8 +34,12 @@ RAF, and renders follow as you move a control.
   fits a whole folder while each frame keeps its own brightness.
 - **Edits carry over**: unsaved recipe changes follow you to the next
   image in the filmstrip, and only the exposure resets per image. Turn
-  off **Carry edits to the next image** in Preferences → Behavior to
-  start every image from its own in-camera recipe instead.
+  off **Carry edits to the next image** in Preferences → Behavior and
+  instead every image starts from its own in-camera recipe, while the
+  edits you made to a photo are stored in its sidecar
+  (`RAFNAME.RAF.grawji.json`, the `recipe` key) and come back when you
+  return to it. The sidecar travels with the RAF on copy, move and
+  trash-undo.
 - **Hold to peek** at the in-camera original (`\` or hold the eye
   button).
 - **Zoom** up to 800 % with pan, and a navigator on the Info tab's

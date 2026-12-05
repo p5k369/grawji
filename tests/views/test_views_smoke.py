@@ -293,6 +293,63 @@ def test_edits_do_not_carry_when_the_setting_is_off(
     assert seen["carry"] is not None
 
 
+def test_no_carry_mode_persists_edits_to_the_sidecar(
+    window: Any, monkeypatch: Any, tmp_path: Any
+) -> None:
+    """Without carrying, edits land in the RAF's sidecar on leaving."""
+    from dataclasses import replace
+
+    from grawji import sidecar
+
+    monkeypatch.setattr(window._render, "render", lambda: None)
+    panel = window.recipe_panel
+    panel.set_active(panel.get_recipe(), "Summer")
+    panel.set_recipe(replace(panel.get_recipe(), film_simulation="Acros"))
+    raf = tmp_path / "a.RAF"
+    raf.write_bytes(b"raf")
+    window._raf_path = raf
+    window._settings.carry_edits = False
+    window._persist_recipe_edits()
+    stored = sidecar.load_recipe(raf)
+    assert stored is not None
+    assert stored.film_simulation == "Acros"
+    assert stored.exposure == 0.0
+    # With carrying on, nothing is stamped onto the image.
+    other = tmp_path / "b.RAF"
+    other.write_bytes(b"raf")
+    window._raf_path = other
+    window._settings.carry_edits = True
+    window._persist_recipe_edits()
+    assert sidecar.load_recipe(other) is None
+
+
+def test_open_passes_the_sidecar_recipe_to_the_plan(
+    window: Any, monkeypatch: Any, tmp_path: Any
+) -> None:
+    """An image with stored edits opens with them, not as shot."""
+    from grawji import sidecar
+    from grawji.views import window as window_module
+
+    monkeypatch.setattr(window._render, "render", lambda: None)
+    raf = tmp_path / "a.RAF"
+    raf.write_bytes(b"raf")
+    sidecar.save_recipe(raf, Recipe(film_simulation="Acros", shadows=2.0))
+    window._raf_path = raf
+    window._settings.carry_edits = False
+    seen: dict[str, Any] = {}
+    real_plan_open = window_module.plan_open
+
+    def spy(**kwargs: Any) -> Any:
+        seen.update(kwargs)
+        return real_plan_open(**kwargs)
+
+    monkeypatch.setattr(window_module, "plan_open", spy)
+    window._on_opened()
+    assert seen["stored"] is not None
+    assert seen["stored"].film_simulation == "Acros"
+    assert seen["carry"] is None
+
+
 def test_open_raf_routes_files_and_folders(
     window: Any, monkeypatch: Any, tmp_path: Any
 ) -> None:
