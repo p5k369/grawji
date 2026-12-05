@@ -416,3 +416,34 @@ def test_xs20_dispatch_skips_smooth_skin_and_limits_slots():
     assert any("not available" in note for note in result.dropped[0])
     with pytest.raises(BackupTransferError, match="4 banks"):
         transfer_recipes(lambda: cam, lambda _c: None, {6: Recipe()})
+
+
+def test_read_preset_recipes_reads_back_what_was_written():
+    """A bank written over PTP reads back as the same name and look."""
+    from grawji.camera.camera_presets import read_preset_recipes
+    from grawji.recipe_dedup import canonical_look
+
+    cam = FakePresetCamera()
+    recipe = Recipe(
+        film_simulation="Velvia", color=2, highlights=-1.0, grain="Weak"
+    )
+    transfer_presets(cam, {0: recipe}, names={0: "BW"})
+    banks = read_preset_recipes(cam, num_slots=7)
+    assert len(banks) == 7
+    assert banks[0][0] == "BW"
+    assert canonical_look(banks[0][1]) == canonical_look(recipe)
+    # The active slot is restored after the read.
+    assert cam.active == 3
+
+
+def test_read_bank_recipes_serves_gen5_bodies_only():
+    """The backup-level read returns banks on gen5, None on blob bodies."""
+    from grawji.camera.camera_backup import read_bank_recipes
+
+    cam = FakePresetCamera()
+    model, banks = read_bank_recipes(lambda: cam, lambda _c: None)
+    assert model == "X-E5"
+    assert banks is not None and len(banks) == 7
+    blob_cam = FakePresetCamera(advertised=[0xD185])
+    model, banks = read_bank_recipes(lambda: blob_cam, lambda _c: None)
+    assert banks is None

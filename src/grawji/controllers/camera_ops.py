@@ -72,6 +72,26 @@ class CameraOpsController:
 
         threading.Thread(target=work, daemon=True).start()
 
+    def load_bank_recipes(
+        self,
+        on_loaded: Callable[[str | None, list[tuple[str, Any]] | None], None],
+    ) -> None:
+        """Read the body's bank recipes on a worker thread.
+
+        The bank list arrives as None when the body cannot serve them.
+        """
+
+        def work() -> None:
+            model: str | None = None
+            banks: list[tuple[str, Any]] | None = None
+            try:
+                model, banks = self._session.read_bank_recipes()
+            except Exception:
+                banks = None
+            mainloop.call(on_loaded, model, banks)
+
+        threading.Thread(target=work, daemon=True).start()
+
     def run_bank_transfer(
         self,
         recipes: dict[Any, Any],

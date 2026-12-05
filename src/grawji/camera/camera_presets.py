@@ -37,6 +37,8 @@ from grawji.camera.preset_recipe import (
     PROP_WB_SHIFT_B,
     PROP_WB_SHIFT_R,
     PROP_WHITE_BALANCE,
+    RECIPE_PROPS,
+    decode_recipe,
     encode_recipe,
     readback_matches,
     unsupported_fields,
@@ -177,6 +179,31 @@ def read_preset_names(cam: Camera, num_slots: int = NUM_SLOTS) -> list[str]:
     finally:
         _restore_slot(cam, original)
     return names
+
+
+def read_preset_recipes(
+    cam: Camera, num_slots: int = NUM_SLOTS
+) -> list[tuple[str, Recipe]]:
+    """Return each bank slot's (name, recipe) as stored on the body.
+
+    Args:
+        cam: A connected camera on the preset path.
+        num_slots: How many custom banks this body has.
+    """
+    original = _active_slot(cam)
+    banks = []
+    try:
+        for slot in range(num_slots):
+            _select_slot(cam, slot)
+            props = {
+                prop: value
+                for prop in RECIPE_PROPS
+                if (value := _get_prop(cam, prop)) is not None
+            }
+            banks.append((_read_name(cam), decode_recipe(props)))
+    finally:
+        _restore_slot(cam, original)
+    return banks
 
 
 def _write_name(cam: Camera, name: str) -> tuple[int, list[str]]:
@@ -357,6 +384,7 @@ def transfer_presets(
 
 __all__ = [
     "read_preset_names",
+    "read_preset_recipes",
     "supports_presets",
     "transfer_presets",
 ]

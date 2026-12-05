@@ -49,4 +49,15 @@ def find_duplicate_recipes(
     return [names for names in groups.values() if len(names) > 1]
 
 
-__all__ = ["canonical_look", "find_duplicate_recipes"]
+def find_same_look(
+    recipes: Mapping[str, Recipe], recipe: Recipe
+) -> str | None:
+    """The name of a stored recipe with the same look, or None."""
+    look = canonical_look(recipe)
+    for name, other in recipes.items():
+        if canonical_look(other) == look:
+            return name
+    return None
+
+
+__all__ = ["canonical_look", "find_duplicate_recipes", "find_same_look"]

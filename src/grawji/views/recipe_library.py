@@ -22,12 +22,13 @@ from grawji.camera.fp_xml import parse_fp, serialize_fp
 from grawji.imaging import imagemeta
 from grawji.photo_recipe import PhotoRecipe, recipe_from_tags
 from grawji.recipe import Recipe
-from grawji.recipe_import import ImportReport
+from grawji.recipe_import import Candidate, ImportReport, add_candidates
 from grawji.recipe_text import format_recipe_text, parse_recipe_text
 from grawji.recipes import UNGROUPED, RecipeLibrary, Removed
 from grawji.settings import FROM_IMAGE_LABEL
 from grawji.tryout import Tryout
 from grawji.views import dialogs
+from grawji.views.camera_pane import ImportBanks, LoadBankRecipes
 from grawji.views.recipe_bulk import RecipeBulk
 from grawji.views.recipe_manager import RecipeManagerDialog
 from grawji.views.recipe_panel import RecipePanel
@@ -53,6 +54,7 @@ class RecipeLibraryController:
         load_bank_names: (
             Callable[[Callable[[str | None, list[str]], None]], None] | None
         ) = None,
+        load_bank_recipes: LoadBankRecipes | None = None,
         carriers_for: Callable[[str], dict[int, str]] | None = None,
         add_carrier: Callable[[str, str], str | None] | None = None,
         forget_carrier: Callable[[str, int], None] | None = None,
@@ -83,6 +85,8 @@ class RecipeLibraryController:
             get_model: Returns the connected body's model, used to tag a
                 saved recipe's origin and drive the camera-bank pane.
             load_bank_names: Reads current bank names off the main thread.
+            load_bank_recipes: Reads the banks' (name, recipe) pairs off
+                the main thread, or None when the body cannot serve them.
             carriers_for: Returns a body's carrier files by dynamic range.
             add_carrier: Registers a RAF as a body's carrier under the
                 dynamic range it was shot at.
@@ -105,6 +109,8 @@ class RecipeLibraryController:
         self.get_capabilities = get_capabilities
         self.get_model = get_model
         self.load_bank_names = load_bank_names
+        self.load_bank_recipes = load_bank_recipes
+        self.import_banks: ImportBanks | None = self._import_banks
         self.carriers_for = carriers_for
         self.add_carrier = add_carrier
         self.forget_carrier = forget_carrier
@@ -180,6 +186,26 @@ class RecipeLibraryController:
         if self._manager is not None:
             self._manager.set_busy(False)
             self._manager.show_toast(message)
+
+    def _import_banks(self, banks: dict[int, tuple[str, Recipe]]) -> None:
+        """Store the marked camera banks' recipes in the library.
+
+        Banks whose look the library already holds are skipped, so a
+        camera bank never copies over a local recipe of another name.
+        """
+        candidates = [
+            Candidate(
+                name=name.strip() or f"C{slot + 1}",
+                recipe=recipe,
+            )
+            for slot, (name, recipe) in sorted(banks.items())
+        ]
+        report = add_candidates(self._library, candidates)
+        message = report.summary()
+        self._on_status(message)
+        if self._manager is not None:
+            self._manager.show_toast(message)
+            self._manager.on_banks_imported()
 
     def save_current(self) -> None:
         """Ask for a name and save the panel's controls as a recipe."""

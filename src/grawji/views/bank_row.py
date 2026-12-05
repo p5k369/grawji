@@ -40,6 +40,7 @@ class BankRow(Adw.ActionRow):
     thumb = Gtk.Template.Child()
     clear_button = Gtk.Template.Child()
     edit_button = Gtk.Template.Child()
+    pick_check = Gtk.Template.Child()
 
     def __init__(self, slot: str, *, renamable: bool = True) -> None:
         """Build the empty row of a slot such as C1 or FS2."""
@@ -51,6 +52,33 @@ class BankRow(Adw.ActionRow):
         self._named = renamable
         self._recipe: str | None = None
         self._note = ""
+        self._import_note = ""
+        self._update()
+
+    @property
+    def picked(self) -> bool:
+        """Whether the row is marked for transfer to the PC."""
+        return self.pick_check.get_active()
+
+    @property
+    def pickable(self) -> bool:
+        """Whether the row offers the mark-for-transfer checkbox."""
+        return self.pick_check.get_visible()
+
+    def set_pickable(self, pickable: bool) -> None:
+        """Show or hide the mark-for-transfer checkbox."""
+        self.pick_check.set_visible(pickable)
+        if not pickable:
+            self.pick_check.set_active(False)
+        self._update()
+
+    def set_picked(self, picked: bool) -> None:
+        """Mark or unmark the row for transfer to the PC."""
+        self.pick_check.set_active(picked)
+
+    def set_import_note(self, note: str) -> None:
+        """Set the second line shown while no recipe is assigned."""
+        self._import_note = note
         self._update()
 
     @property
@@ -90,7 +118,7 @@ class BankRow(Adw.ActionRow):
         """Say in the second line what a transfer does to the slot."""
         recipe = self._recipe
         if recipe is None:
-            text = "" if self.bank_name else _HINT
+            text = self._import_note or ("" if self.bank_name else _HINT)
             self.set_tooltip_text(None)
         else:
             if recipe != self.bank_name:
