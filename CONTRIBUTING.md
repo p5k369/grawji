@@ -4,6 +4,19 @@ grawji is a GTK4 frontend for [rawji](https://github.com/pinpox/rawji) -
 interactive Fujifilm RAF conversion through the camera's own engine over
 USB. The ground truth is a physical camera, not a spec.
 
+## Before you write code
+
+Bug fixes and small corrections can come as a PR straight away.
+
+For a bigger feature an issue or a discussion beforehand is a good idea,
+it can save you from building something that does not fit. However, it is not a
+requirement. If you know what you are doing, just send the PR.
+
+When working with an AI assistant:
+you have read the change and used it in the running app. What cannot be
+handled are PRs an agent produced from a single prompt, with nobody
+looking at the result. Those are closed without review.
+
 ## Setup
 
 Python 3.11+ and the system GTK4 stack (GTK4, libadwaita, PyGObject,
@@ -77,9 +90,11 @@ that way:
 - Per-body support is data, not code: update `grawji/capabilities.py` and
   `docs/feature-matrix.md` together.
 
-No hardware for the change you are proposing? Say so in the PR. It can
-usually be verified for you, but unverified protocol claims are not
-merged.
+Please develop a camera feature with a camera connected. The fake camera
+in the tests only knows what was already measured on real bodies, so it
+cannot tell you whether something new works. A small fix for a body you
+do not own is different: say so in the PR and we try to verify it for
+you.
 
 ## License
 
