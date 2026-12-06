@@ -564,6 +564,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._filmstrip = FilmStrip(
             model=self._folder_model,
             on_select=self._on_raf_selected,
+            on_open=self._on_strip_opened,
             on_loading=self._on_thumbs_loading,
             on_selection_changed=self._on_selection_changed,
             on_file_action=self._fileops.on_file_action,
@@ -671,6 +672,13 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_grid_activated(self, path: str) -> None:
         """Open a frame picked in the grid and go back to the preview."""
+        self._filmstrip.select_path(path, notify=False)
+        self._browse.set_open(open_it=False)
+
+    def _on_strip_opened(self, path: str) -> None:
+        """Leave Browse for a frame double clicked in the strip."""
+        if not self._browse.is_open:
+            return
         self._filmstrip.select_path(path, notify=False)
         self._browse.set_open(open_it=False)
 

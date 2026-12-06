@@ -578,3 +578,31 @@ def test_menu_choices_forward_the_clicked_frame(grid: Any) -> None:
     grid._menu_path = "b.RAF"
     grid._on_menu_action("trash")
     assert grid.file_actions == [("trash", ["b.RAF"])]
+
+
+def test_a_double_click_in_the_strip_leaves_browse(
+    window: Any, tmp_path: Path
+) -> None:
+    """The strip opens a frame like the grid does, a single click stays."""
+    from tests.gui_support import pump
+
+    for name in ("a.RAF", "b.RAF"):
+        (tmp_path / name).write_bytes(b"not a real raf")
+    window._scan_folder(str(tmp_path))
+    pump()
+    developed: list[str] = []
+
+    def develop(path: str) -> None:
+        developed.append(path)
+        window._raf_path = Path(path)
+
+    window._on_raf_selected = develop
+    wanted = str(tmp_path / "b.RAF")
+    toggle(window, True)
+    pump()
+    window._filmstrip._on_open(wanted)
+    assert window.view_stack.get_visible_child_name() == "preview"
+    assert window._filmstrip.current_path == wanted
+    assert developed == [wanted]
+    window._filmstrip._on_open(str(tmp_path / "a.RAF"))
+    assert window._filmstrip.current_path == wanted

@@ -87,6 +87,7 @@ class FilmStrip(Gtk.ScrolledWindow):
         self,
         *,
         on_select: Callable[[str], None],
+        on_open: Callable[[str], None] | None = None,
         on_loading: Callable[[bool], None] | None = None,
         on_filter_changed: Callable[[], None] | None = None,
         on_selection_changed: Callable[[int], None] | None = None,
@@ -102,6 +103,8 @@ class FilmStrip(Gtk.ScrolledWindow):
         Args:
             on_select: Called with the RAF path when a thumbnail is
                 clicked in normal mode (to preview/edit it).
+            on_open: Called with the RAF path when a thumbnail is
+                double clicked.
             on_loading: Called with True when thumbnail decoding starts and
                 False when it finishes, for an activity indicator elsewhere.
             on_filter_changed: Called whenever the active filter changes.
@@ -119,6 +122,7 @@ class FilmStrip(Gtk.ScrolledWindow):
         """
         super().__init__()
         self._on_select = on_select
+        self._on_open = on_open
         self._on_loading = on_loading
         self._on_filter_changed = on_filter_changed
         self._on_selection_changed = on_selection_changed
@@ -829,7 +833,7 @@ class FilmStrip(Gtk.ScrolledWindow):
     def _on_tile_pressed(
         self,
         gesture: Gtk.GestureClick,
-        _n: int,
+        n_press: int,
         _x: float,
         _y: float,
         button: Gtk.Button,
@@ -842,6 +846,9 @@ class FilmStrip(Gtk.ScrolledWindow):
         ctrl = bool(state & Gdk.ModifierType.CONTROL_MASK)
         shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
         self._pending_mods = (path, ctrl, shift) if ctrl or shift else None
+        plain = not ctrl and not shift
+        if n_press == 2 and plain and self._on_open is not None:  # noqa: PLR2004
+            self._on_open(path)
 
     def _select_range_to(self, path: str) -> None:
         """Select every card from the anchor through path."""
