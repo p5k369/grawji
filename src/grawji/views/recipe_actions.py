@@ -87,7 +87,6 @@ class RecipeActions:
     def apply_found(self, recipe: Recipe, title: str) -> None:
         """Apply a recipe found for an edit, its exposure as the image EV."""
         self._manager.apply_unsaved(recipe, title)
-        self._host.exposure.current = recipe.exposure
         self._host.persist_exposure()
 
     def confirm_discard(self, proceed: Callable[[], None]) -> None:
