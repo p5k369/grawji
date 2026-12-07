@@ -37,12 +37,13 @@ def test_a_third_of_a_stop_survives_rounding() -> None:
     assert exposure.settle(0.3333333333) == (True, None)
 
 
-def test_before_the_image_opened_any_value_is_stored() -> None:
-    """Without a known shot exposure nothing can be told apart from it."""
+def test_before_the_image_opened_nothing_is_stored() -> None:
+    """The controls still show the last image until this one opens."""
     exposure = ImageExposure()
     exposure.begin(0.67)
     assert exposure.stored == 0.67
-    assert exposure.settle(0.0) == (True, 0.0)
+    assert exposure.settle(0.0) == (False, None)
+    assert exposure.current is None
 
 
 def test_a_new_image_forgets_the_last_one() -> None:

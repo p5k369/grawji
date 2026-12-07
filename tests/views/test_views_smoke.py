@@ -713,3 +713,47 @@ def test_every_shortcut_names_a_window_action(window: Any) -> None:
     for name in (*shortcuts.ACCELS, *shortcuts.BARE_KEYS):
         base = name.split("(", 1)[0]
         assert window.lookup_action(base) is not None, name
+
+
+def _select(window: Any, monkeypatch: Any, path: Any) -> None:
+    """Select an image and begin its load."""
+    monkeypatch.setattr(window._render, "render", lambda: None)
+    monkeypatch.setattr(window._load, "select", lambda *_a, **_k: None)
+    path.write_bytes(b"not a real raf")
+    window._on_raf_selected(str(path))
+    window._begin_load(str(path))
+
+
+def test_a_found_exposure_reaches_the_sidecar(
+    window: Any, monkeypatch: Any, tmp_path: Any
+) -> None:
+    """The exposure an edit match found is stored with the image."""
+    from grawji import sidecar
+
+    raf_path = tmp_path / "a.RAF"
+    _select(window, monkeypatch, raf_path)
+    window._on_opened()
+    window._recipes.apply_found(Recipe(exposure=1 / 3), "Found")
+    assert sidecar.load_exposure(raf_path) == pytest.approx(1 / 3)
+    window._recipes.apply_found(Recipe(exposure=-2 / 3), "Found")
+    assert sidecar.load_exposure(raf_path) == pytest.approx(-2 / 3)
+
+
+def test_an_edit_before_the_open_keeps_the_last_exposure_out(
+    window: Any, monkeypatch: Any, tmp_path: Any
+) -> None:
+    """An edit made while an image still loads stores no exposure for it."""
+    from grawji import sidecar
+
+    first, second = tmp_path / "a.RAF", tmp_path / "b.RAF"
+    _select(window, monkeypatch, first)
+    window._on_opened()
+    window.recipe_panel.set_exposure(1.0)
+    window._persist_exposure()
+    assert sidecar.load_exposure(first) == 1.0
+    window._on_raf_selected(str(second))
+    window._persist_exposure()
+    assert sidecar.load_exposure(second) is None
+    window._begin_load(str(second))
+    window._persist_exposure()
+    assert sidecar.load_exposure(second) is None
