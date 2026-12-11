@@ -708,18 +708,15 @@ class MainWindow(Adw.ApplicationWindow):
         self.preview_view.set_status("Select an image from the filmstrip.")
 
     def _on_raf_selected(self, raf_path: str, *, quiet: bool = False) -> None:
-        """React to the click instantly; load the RAF on the next idle tick.
-
-        The file read, JPEG decode and EXIF parse are deferred so the click
-        (filmstrip highlight) paints first instead of waiting on them.
+        """React to the click instantly.
 
         Args:
             raf_path: The RAF to load.
-            quiet: A failed camera open logs instead of raising a
-                dialog.
+            quiet: A failed camera open logs instead of raising a dialog.
         """
         self._nav.update()
         self._render.flush()
+        self._exposure.begin(None)
         self._generation += 1
         self._raf_path = Path(raf_path)
         self._show_current_marks()

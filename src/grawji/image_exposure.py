@@ -34,7 +34,7 @@ class ImageExposure:
 
     def settle(self, exposure: float) -> tuple[bool, float | None]:
         """Take the exposure the controls ended on."""
-        if self.current is not None and exposure == self.current:
+        if self.current is None or exposure == self.current:
             return False, None
         self.current = exposure
         back_to_shot = (
