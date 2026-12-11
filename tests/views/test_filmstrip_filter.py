@@ -550,3 +550,38 @@ def test_the_popover_radios_filter_and_follow_clear(strip: Any) -> None:
     rating.change_state(GLib.Variant.new_string("3"))
     assert strip._filter_rating == 0
     assert rating.get_state().get_string() == "0"
+
+
+def test_another_folder_keeps_the_mark_rules_only(
+    strip: Any, tmp_path: Path
+) -> None:
+    """Stars and rejects follow to the next folder."""
+    from gi.repository import GLib, Gtk
+
+    button = Gtk.MenuButton()
+    strip.adopt_filter_button(button)
+    actions = strip._filter_actions
+    actions["rating"].change_state(GLib.Variant.new_string("3"))
+    actions["rejects"].change_state(GLib.Variant.new_string("hide"))
+    strip.set_filter(model="X-E5", lens=PRIME, focal=(30.0, 40.0))
+
+    other = tmp_path / "other"
+    other.mkdir()
+    for name in ("d.RAF", "e.RAF"):
+        (other / name).write_bytes(b"not a real raf")
+    strip.scan(str(other))
+    paths = strip.paths
+    strip._entries[paths[0]] = catalog.with_marks(
+        strip._entries[paths[0]], Marks(rating=4)
+    )
+    strip._model.refilter_now()
+
+    assert strip._filter_model is None
+    assert strip._filter_lens is None
+    assert strip._filter_focal is None
+    assert actions["model"].get_state().get_string() == ""
+    assert strip._filter_rating == 3
+    assert actions["rating"].get_state().get_string() == "3"
+    assert actions["rejects"].get_state().get_string() == "hide"
+    assert button.has_css_class("accent")
+    assert visible(strip) == ["d.RAF"]

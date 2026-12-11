@@ -561,7 +561,6 @@ class FilmStrip(Gtk.ScrolledWindow):
         self._tiles.clear()
         if folder != self._folder:
             self.clear_selection()
-            self._reset_marks_filter()
             self.set_filter(model=None, lens=None, focal=None)
             self._folder = folder
             self._watch(folder)
