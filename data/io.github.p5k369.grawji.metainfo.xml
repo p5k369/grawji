@@ -49,6 +49,23 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.1" date="2026-12-11">
+      <description>
+        <p>This release polishes browsing, exporting, and recipe handling.</p>
+        <ul>
+          <li>The browse filter now stays active when you switch to another folder.</li>
+          <li>Double-clicking a photo in the filmstrip now leaves the grid view.</li>
+          <li>After a batch export, the image you had open is put back on the camera, and the batch is reported as finished even if it does not come back.</li>
+          <li>The exposure found by an edit match is now stored with the photo.</li>
+          <li>If moving a file fails, the view and its sidecar stay correct.</li>
+          <li>Filmstrip gliding is now equally fast in both directions and stops as soon as the opposite arrow key takes over.</li>
+          <li>Arrow keys now control sliders in dialogs and popovers instead of the filmstrip.</li>
+          <li>Film profile recipes are exported with the lens optimizer enabled.</li>
+          <li>A recipe's picture is kept even if the image changes in the meantime.</li>
+          <li>The recipe library survives failed saves and damaged files, keeps every copy of itself, and is written only once after a run of pictures.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.0" date="2026-11-22">
       <description>
         <p>This release brings a reworked recipe manager and broader camera support.</p>
