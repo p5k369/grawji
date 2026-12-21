@@ -1,11 +1,17 @@
 """Tests for camera detection and camera-error classification."""
 
+import errno
+
 import usb.core
+import usb.util
 from rawji.fuji_usb import CameraBusyError, RafRejectedError
 
 from grawji.camera.camera_info import (
+    CameraInUseError,
+    camera_usb_node,
     detect_camera,
     error_text,
+    is_camera_claimed,
     is_camera_disconnected,
     is_camera_stuck,
     is_foreign_raf,
@@ -13,10 +19,12 @@ from grawji.camera.camera_info import (
 
 
 class _FakeDevice:
-    """Stand-in for a pyusb device carrying only the product id."""
+    """Stand-in for a pyusb device carrying the id and its place."""
 
-    def __init__(self, pid):
+    def __init__(self, pid, bus=1, address=7):
         self.idProduct = pid
+        self.bus = bus
+        self.address = address
 
 
 def test_detects_known_body(monkeypatch):
@@ -131,3 +139,71 @@ def test_any_other_error_shows_its_own_text():
         "Camera error",
         "bad profile",
     )
+
+
+def test_a_camera_another_program_holds_is_named_as_in_use():
+    """The in-use failure gets its own heading and the eject advice."""
+    heading, detail = error_text(CameraInUseError("in use"))
+    assert heading == "Camera in use"
+    assert "eject the camera" in detail
+
+
+def test_the_usb_node_is_the_device_file(monkeypatch):
+    """Bus and address are zero padded like the files under /dev."""
+    device = _FakeDevice(0x0313, bus=1, address=12)
+    monkeypatch.setattr(usb.core, "find", lambda **_: device)
+    assert camera_usb_node() == "/dev/bus/usb/001/012"
+
+
+def test_no_camera_has_no_usb_node(monkeypatch):
+    """Nothing plugged in gives no device file."""
+    monkeypatch.setattr(usb.core, "find", lambda **_: None)
+    assert camera_usb_node() is None
+
+
+def _claim_with(monkeypatch, outcome):
+    """Make the claim of the fake device end in outcome, log the calls."""
+    calls = []
+
+    def claim(device, interface):
+        calls.append("claim")
+        if outcome is not None:
+            raise outcome
+
+    monkeypatch.setattr(usb.core, "find", lambda **_: _FakeDevice(0x0313))
+    monkeypatch.setattr(usb.util, "claim_interface", claim)
+    monkeypatch.setattr(
+        usb.util, "release_interface", lambda *_: calls.append("release")
+    )
+    monkeypatch.setattr(
+        usb.util, "dispose_resources", lambda *_: calls.append("dispose")
+    )
+    return calls
+
+
+def test_a_busy_interface_means_the_camera_is_claimed(monkeypatch):
+    """Resource busy is what another holder looks like."""
+    busy = usb.core.USBError("Resource busy", errno=errno.EBUSY)
+    calls = _claim_with(monkeypatch, busy)
+    assert is_camera_claimed() is True
+    assert calls == ["claim", "dispose"]
+
+
+def test_a_free_interface_is_released_again(monkeypatch):
+    """A claim that works is handed straight back."""
+    calls = _claim_with(monkeypatch, None)
+    assert is_camera_claimed() is False
+    assert calls == ["claim", "release", "dispose"]
+
+
+def test_another_usb_failure_is_not_a_claim(monkeypatch):
+    """A vanished device is not held by anybody."""
+    gone = usb.core.USBError("No such device", errno=errno.ENODEV)
+    _claim_with(monkeypatch, gone)
+    assert is_camera_claimed() is False
+
+
+def test_no_camera_is_not_claimed(monkeypatch):
+    """Without a device there is nothing to hold."""
+    monkeypatch.setattr(usb.core, "find", lambda **_: None)
+    assert is_camera_claimed() is False

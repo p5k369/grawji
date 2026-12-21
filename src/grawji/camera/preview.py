@@ -71,6 +71,7 @@ class CameraWorker:
         self,
         raf_path: str,
         *,
+        may_release: bool = True,
         on_done: OnDone | None = None,
         on_error: OnError | None = None,
     ) -> None:
@@ -78,9 +79,16 @@ class CameraWorker:
 
         Coalesces with a not-yet-started open, so scrubbing the filmstrip
         only opens the last selection rather than every one passed over.
+
+        Args:
+            raf_path: The RAF to open.
+            may_release: Whether a desktop mount that blocks the camera
+                may be ejected.
+            on_done: Called with the result on the UI thread.
+            on_error: Called with the failure on the UI thread.
         """
         self._submit(
-            lambda: self._session.open(raf_path),
+            lambda: self._session.open(raf_path, may_release=may_release),
             on_done,
             on_error,
             coalesce_key="open",

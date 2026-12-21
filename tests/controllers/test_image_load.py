@@ -36,17 +36,20 @@ class FakeWorker:
     def __init__(self) -> None:
         """Start with nothing queued."""
         self.opened: list[tuple[str, Callable[[Any], None], Any]] = []
+        self.may_release: list[bool] = []
         self.submitted: list[Callable[[], Any]] = []
 
     def open(
         self,
         raf_path: str,
         *,
+        may_release: bool,
         on_done: Callable[[Any], None],
         on_error: Callable[[Exception], None],
     ) -> None:
         """Queue opening a RAF."""
         self.opened.append((raf_path, on_done, on_error))
+        self.may_release.append(may_release)
 
     def submit(self, task: Callable[[], Any]) -> None:
         """Queue an arbitrary camera task."""
@@ -220,3 +223,13 @@ def test_a_quiet_load_reports_its_failure_quietly(rig: Rig) -> None:
     rig.worker.opened[0][2](OSError("could not connect"))
 
     assert rig.window.events[-1] == "quiet error"
+
+
+def test_only_an_open_the_user_asked_for_may_eject_the_camera(
+    rig: Rig,
+) -> None:
+    """An automatic reconnect leaves a desktop mount alone."""
+    rig.load("/shots/a.RAF")
+    rig.load("/shots/b.RAF", quiet=True)
+
+    assert rig.worker.may_release == [True, False]

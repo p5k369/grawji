@@ -48,6 +48,7 @@ from rawji.fuji_profile import (
 
 from grawji import raf
 from grawji.camera import camera_backup, camera_info
+from grawji.camera.camera_info import CameraInUseError
 from grawji.recipe import Recipe
 
 # rawji parameter name -> byte offset in the native profile, derived from
@@ -126,17 +127,13 @@ DEFAULT_TIMEOUT = 30
 # How long a USB device reset needs before the camera answers again.
 _USB_RESET_SETTLE_S = 2.0
 
+# How long the desktop may take to let go of the camera after an eject.
+_RELEASE_SETTLE_S = 2.0
+_RELEASE_POLL_S = 0.05
+
 
 def _reset_camera_usb() -> None:
-    """Reset the camera's USB device to recover a wedged interface.
-
-    A crashed session can leave the camera's PTP interface unclaimable:
-    claiming fails with "Entity not found" or writes time out,
-    even though the device still enumerates.
-    A device-level USB reset re-enumerates it into a claimable state again,
-    so open() tries one reset before giving up.
-    Any failure here is swallowed, the retry's connect reports the error.
-    """
+    """Reset the camera's USB device to recover a wedged interface."""
     with contextlib.suppress(Exception):
         device = usb.core.find(idVendor=FUJIFILM_USB_VENDOR_ID)
         if device is not None:
@@ -168,7 +165,7 @@ def _enum_value(enum_cls: Any, name: str, kind: str) -> int:
 
     Args:
         enum_cls: A rawji IntEnum (FilmSimulation / WhiteBalance / ...).
-        name: The exact enum member name (as in e.name).
+        name: The exact enum member name.
         kind: Human-readable kind, for error messages.
 
     Raises:
@@ -233,7 +230,7 @@ def _grain_size_name(code: int, fallback: str) -> str:
 
 
 def recipe_changes(recipe: Recipe) -> dict[str, float]:
-    """Map a recipe to rawji profile parameter values (validated).
+    """Map a recipe to rawji profile parameter values.
 
     Args:
         recipe: The recipe to translate.
@@ -309,7 +306,7 @@ def recipe_changes(recipe: Recipe) -> dict[str, float]:
 
 
 def apply_recipe(base: bytes, recipe: Recipe) -> bytes:
-    """Apply a recipe to a native camera profile (read-modify-write).
+    """Apply a recipe to a native camera profile.
 
     Patches only the recipe's parameters in place using rawji's profile
     layout, leaving the RAF's own values for everything else intact.
@@ -485,13 +482,7 @@ def _same_model(named: str, connected: str) -> bool:
 
 
 class CameraSession:
-    """A "load once, render many" session around rawji.FujiCamera.
-
-    Opening a RAF is slow (seconds, a multi-MB USB upload) and is done
-    once; the session then stays open so recipes can be applied and
-    rendered repeatedly without re-uploading the RAF. All calls are
-    serialised (one camera op at a time) via an internal lock.
-    """
+    """A "load once, render many" session around rawji.FujiCamera."""
 
     def __init__(
         self,
@@ -500,6 +491,8 @@ class CameraSession:
         timeout: int = DEFAULT_TIMEOUT,
         usb_reset: Callable[[], None] | None = None,
         open_foreign: Callable[[Path, str], ForeignRaf | None] | None = None,
+        claimed: Callable[[], bool] | None = None,
+        release_mount: Callable[[], bool] | None = None,
     ) -> None:
         """Create a session.
 
@@ -512,6 +505,9 @@ class CameraSession:
                 tests never reset real hardware.
             open_foreign: Called with a RAF whose header names another
                 body than the connected one.
+            claimed: Tells whether another program holds the camera.
+            release_mount: Ejects the camera from the desktop when that
+                is safe and tells whether it did.
         """
         self._camera_factory: Callable[[], Any] = (
             camera_factory or rawji.FujiCamera
@@ -519,6 +515,10 @@ class CameraSession:
         self._usb_reset = (
             usb_reset if usb_reset is not None else _reset_camera_usb
         )
+        self._claimed = (
+            claimed if claimed is not None else camera_info.is_camera_claimed
+        )
+        self._release_mount = release_mount
         self._timeout = timeout
         self._lock = threading.Lock()
         self._open_foreign = open_foreign
@@ -553,19 +553,17 @@ class CameraSession:
         """The native profile read from the camera on open, if any."""
         return self._base_profile
 
-    def open(self, raf_path: str | Path) -> None:
-        """Connect and load a RAF (slow; call once per image).
-
-        Order matters: send_raf must precede get_profile so the
-        camera reports a valid profile. Any previously open session is
-        closed first.
+    def open(self, raf_path: str | Path, *, may_release: bool = True) -> None:
+        """Connect and load a RAF.
 
         Args:
-            raf_path: Path to the RAF file. Must be from the connected
-                body, or the camera fails with 0x2002.
+            raf_path: Path to the RAF file. Must be from the connected body.
+            may_release: Whether a desktop mount that blocks the camera
+                may be ejected.
 
         Raises:
             CameraError: If the camera cannot be connected.
+            CameraInUseError: If another program holds the camera.
             ForeignRafError: If the RAF was shot by a different body.
         """
         with self._lock:
@@ -575,15 +573,43 @@ class CameraSession:
             except ForeignRafError:
                 raise
             except Exception:
-                # A wedged USB interface (failed claim, bulk-write
-                # timeout) often recovers with one device reset.
                 # Opening is safe to retry - no conversion is in flight yet.
-                self._usb_reset()
+                self._recover(may_release=may_release)
                 camera, base, foreign = self._open_attempt(raf_path)
             self._camera = camera
             self._base_profile = base
             self._raf_path = Path(raf_path)
             self._foreign = foreign
+
+    def _recover(self, *, may_release: bool) -> None:
+        """Clear the way for the one retry after a failed connect.
+
+        Args:
+            may_release: Whether a desktop mount may be ejected.
+
+        Raises:
+            CameraInUseError: If another program keeps the camera.
+        """
+        if not self._claimed():
+            self._usb_reset()
+            return
+        if (
+            may_release
+            and self._release_mount is not None
+            and self._release_mount()
+            and self._wait_unclaimed()
+        ):
+            return
+        raise CameraInUseError("the camera is in use by another program")
+
+    def _wait_unclaimed(self) -> bool:
+        """Wait for the desktop to let go of the camera after an eject."""
+        deadline = time.monotonic() + _RELEASE_SETTLE_S
+        while self._claimed():
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(_RELEASE_POLL_S)
+        return True
 
     def _open_attempt(
         self, raf_path: str | Path
@@ -647,15 +673,11 @@ class CameraSession:
         full_resolution: bool,
         file_type: str = "jpeg",
     ) -> bytes:
-        """Apply a recipe and render the open RAF (fast; call often).
-
-        Does NOT re-send the RAF - the session and uploaded RAF stay
-        open, which is what keeps the live preview responsive.
+        """Apply a recipe and render the open RAF.
 
         Args:
             recipe: The recipe to apply.
-            full_resolution: False for a fast preview (ignores
-                profile size), True for a full-resolution export.
+            full_resolution: False for a fast preview.
             file_type: Output format, "jpeg" or a key of FILE_TYPE_CODES.
 
         Returns:
@@ -780,7 +802,7 @@ class CameraSession:
                     return camera
             self._safe_disconnect(camera)
             if attempt == 1:
-                self._usb_reset()
+                self._recover(may_release=True)
         raise CameraError(
             "could not connect (is the camera in USB RAW "
             "CONV./BACKUP RESTORE mode?)"

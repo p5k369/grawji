@@ -33,8 +33,9 @@ class FakeSession:
         self.open_gate = None
         self.open_started = threading.Event()
 
-    def open(self, raf_path):
+    def open(self, raf_path, *, may_release=True):
         """Signal start, optionally block on the gate, then record."""
+        self.may_release = may_release
         self.open_started.set()
         if self.open_gate is not None:
             self.open_gate.wait(timeout=5)
