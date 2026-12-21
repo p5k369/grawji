@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.2](https://github.com/p5k369/grawji/compare/v0.9.1...v0.9.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* **camera:** eject a camera the desktop has mounted ([#238](https://github.com/p5k369/grawji/issues/238)) ([0b33fb2](https://github.com/p5k369/grawji/commit/0b33fb2445c2973afc08f8a39ebbbc1d75179b3c)), refs [#237](https://github.com/p5k369/grawji/issues/237)
+* **flatpak:** find the camera on Flatpak older than 1.16 ([#240](https://github.com/p5k369/grawji/issues/240)) ([300c47b](https://github.com/p5k369/grawji/commit/300c47b0a568e0fd507b4ba68c5c3a1f4a51e48e))
+
 ## [0.9.1](https://github.com/p5k369/grawji/compare/v0.9.0...v0.9.1) (2026-12-11)
 
 
