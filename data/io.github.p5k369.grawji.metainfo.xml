@@ -49,6 +49,15 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.2" date="2026-12-21">
+      <description>
+        <p>This release improves camera detection and connection handling.</p>
+        <ul>
+          <li>grawji now automatically ejects a camera that your desktop has already mounted, so it can connect without manual steps</li>
+          <li>Fixed camera detection when running the Flatpak version on older Flatpak releases (before 1.16)</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.1" date="2026-12-11">
       <description>
         <p>This release polishes browsing, exporting, and recipe handling.</p>
