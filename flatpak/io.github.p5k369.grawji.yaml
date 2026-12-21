@@ -17,6 +17,8 @@ finish-args:
   - --socket=fallback-x11
   - --device=dri
   - --device=usb
+  # Flatpak older than 1.16 does not know usb and ignores it silently
+  - --device-if=all:!has-usb-device
   - --talk-name=org.gtk.vfs.*
   - --filesystem=xdg-run/gvfsd
   # Read and write files anywhere (cards under /run/media, external

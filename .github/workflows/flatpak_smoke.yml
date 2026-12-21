@@ -20,6 +20,11 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v7
+      - name: Lint the manifest
+        run: |
+          flatpak-builder-lint --gha-format --exceptions \
+            --user-exceptions flatpak/lint-exceptions.json \
+            manifest flatpak/io.github.p5k369.grawji.yaml
       - name: Put the flatpak installation on the writable layer
         run: |
           cp -a /var/lib/flatpak /var/lib/flatpak.rw
