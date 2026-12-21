@@ -17,7 +17,7 @@ gi.require_version("Adw", "1")
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
-from grawji import mainloop, shortcuts, sidecar
+from grawji import desktop_mount, mainloop, shortcuts, sidecar
 from grawji.camera import camera_info
 from grawji.camera.capabilities import (
     BASELINE,
@@ -132,7 +132,8 @@ class MainWindow(Adw.ApplicationWindow):
         """Wire up the worker, the composite widgets and the controllers."""
         super().__init__(**kwargs)
         self._session = CameraSession(
-            open_foreign=opener.from_settings(lambda: self._settings)
+            open_foreign=opener.from_settings(lambda: self._settings),
+            release_mount=desktop_mount.release_camera,
         )
         self._worker = CameraWorker(self._session, dispatch=mainloop.call)
         self._worker.start()

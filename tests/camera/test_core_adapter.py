@@ -6,6 +6,7 @@ import pytest
 from rawji.fuji_profile import encode_tone_value
 
 from grawji.camera import core
+from grawji.camera.camera_info import CameraInUseError
 from grawji.camera.core import (
     OFFSET_FILM_SIM,
     CameraError,
@@ -112,7 +113,11 @@ def session_for(camera):
     The USB-reset recovery hook is stubbed out so a failure-path test can
     never reset real hardware on the developer's machine.
     """
-    return CameraSession(camera_factory=lambda: camera, usb_reset=lambda: None)
+    return CameraSession(
+        camera_factory=lambda: camera,
+        usb_reset=lambda: None,
+        claimed=lambda: False,
+    )
 
 
 def test_film_simulation_byte_known():
@@ -481,6 +486,7 @@ def test_connect_recovers_via_usb_reset():
     session = CameraSession(
         camera_factory=lambda: cameras.pop(0),
         usb_reset=lambda: resets.append(True),
+        claimed=lambda: False,
     )
     session.open("/tmp/shot.RAF")
     assert resets == [True]
@@ -501,10 +507,111 @@ def test_open_write_timeout_recovers_via_usb_reset():
     session = CameraSession(
         camera_factory=lambda: cameras.pop(0),
         usb_reset=lambda: resets.append(True),
+        claimed=lambda: False,
     )
     session.open("/tmp/shot.RAF")
     assert resets == [True]
     assert session.is_open
+
+
+def _held_session(cameras, resets, *, claims, release_mount=None):
+    """A session whose camera another program holds at first.
+
+    Args:
+        cameras: The cameras the factory hands out, in order.
+        resets: Collects the USB resets.
+        claims: What the claim check answers, call by call.
+        release_mount: The eject hook.
+    """
+    answers = list(claims)
+
+    def claimed():
+        return answers.pop(0) if len(answers) > 1 else answers[0]
+
+    return CameraSession(
+        camera_factory=lambda: cameras.pop(0),
+        usb_reset=lambda: resets.append(True),
+        claimed=claimed,
+        release_mount=release_mount,
+    )
+
+
+def _ejecting(ejects):
+    """An eject hook that logs its call and reports success."""
+
+    def eject():
+        ejects.append(True)
+        return True
+
+    return eject
+
+
+def test_a_camera_the_desktop_holds_is_ejected_and_opened():
+    """The mount is released, then the retry connects without a reset."""
+    resets: list[bool] = []
+    ejects: list[bool] = []
+    session = _held_session(
+        [FakeCamera(connect_ok=False), FakeCamera()],
+        resets,
+        claims=[True, False],
+        release_mount=_ejecting(ejects),
+    )
+    session.open("/tmp/shot.RAF")
+    assert session.is_open
+    assert ejects == [True]
+    assert resets == []
+
+
+def test_a_held_camera_that_cannot_be_ejected_is_in_use():
+    """No reset and no retry when the desktop keeps the camera."""
+    resets: list[bool] = []
+    cameras = [FakeCamera(connect_ok=False), FakeCamera()]
+    session = _held_session(
+        cameras, resets, claims=[True], release_mount=lambda: False
+    )
+    with pytest.raises(CameraInUseError):
+        session.open("/tmp/shot.RAF")
+    assert resets == []
+    assert len(cameras) == 1
+    assert not session.is_open
+
+
+def test_an_open_nobody_asked_for_never_ejects():
+    """The automatic reconnect reports in use and touches nothing."""
+    ejects: list[bool] = []
+    session = _held_session(
+        [FakeCamera(connect_ok=False), FakeCamera()],
+        [],
+        claims=[True],
+        release_mount=_ejecting(ejects),
+    )
+    with pytest.raises(CameraInUseError):
+        session.open("/tmp/shot.RAF", may_release=False)
+    assert ejects == []
+
+
+def test_a_held_camera_without_an_eject_hook_is_in_use():
+    """A session nobody gave the hook to reports in use."""
+    session = _held_session(
+        [FakeCamera(connect_ok=False), FakeCamera()], [], claims=[True]
+    )
+    with pytest.raises(CameraInUseError):
+        session.open("/tmp/shot.RAF")
+
+
+def test_an_eject_the_desktop_does_not_follow_through_is_in_use(
+    monkeypatch,
+):
+    """The camera staying claimed after the eject ends the attempt."""
+    monkeypatch.setattr(core, "_RELEASE_SETTLE_S", 0.0)
+    session = _held_session(
+        [FakeCamera(connect_ok=False), FakeCamera()],
+        [],
+        claims=[True],
+        release_mount=lambda: True,
+    )
+    with pytest.raises(CameraInUseError):
+        session.open("/tmp/shot.RAF")
 
 
 def test_foreign_raf_does_not_trigger_usb_reset():
@@ -513,6 +620,7 @@ def test_foreign_raf_does_not_trigger_usb_reset():
     session = CameraSession(
         camera_factory=lambda: FakeCamera(fail_on="get_profile"),
         usb_reset=lambda: resets.append(True),
+        claimed=lambda: False,
     )
     with pytest.raises(ForeignRafError):
         session.open("/tmp/shot.RAF")
@@ -669,6 +777,7 @@ def _foreign_session(monkeypatch, camera, stand_in, *, header_model="X100F"):
         camera_factory=lambda: camera,
         usb_reset=lambda: None,
         open_foreign=open_foreign,
+        claimed=lambda: False,
     )
     return session, asked
 
@@ -759,6 +868,7 @@ def test_a_failing_opener_is_a_foreign_raf_not_a_usb_fault(
         camera_factory=lambda: camera,
         usb_reset=lambda: resets.append(1),
         open_foreign=broken,
+        claimed=lambda: False,
     )
     with pytest.raises(ForeignRafError, match="through a lens"):
         session.open(tmp_path / "x100f.RAF")

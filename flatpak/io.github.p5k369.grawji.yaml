@@ -15,9 +15,10 @@ finish-args:
   - --share=ipc
   - --socket=wayland
   - --socket=fallback-x11
-  # The camera talks PTP over raw USB (usb), the UI wants the GPU (dri).
   - --device=dri
   - --device=usb
+  - --talk-name=org.gtk.vfs.*
+  - --filesystem=xdg-run/gvfsd
   # Read and write files anywhere (cards under /run/media, external
   # drives, ...). Write access is needed for the per-image sidecars
   # that grawji stores next to each RAF, and for exports written outside the file-chooser portal.

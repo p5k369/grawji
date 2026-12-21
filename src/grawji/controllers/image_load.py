@@ -135,6 +135,7 @@ class ImageLoadController:
         elif self._host.camera_present():
             self._worker.open(
                 raf_path,
+                may_release=not quiet,
                 on_done=partial(self._on_opened, generation),
                 on_error=(
                     self._host.on_quiet_error if quiet else self._host.on_error

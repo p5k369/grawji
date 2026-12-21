@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
+import errno
 from pathlib import Path
+from typing import Any
 
 import usb.core
+import usb.util
 from rawji.fuji_enums import FUJIFILM_USB_VENDOR_ID, PTPResponseCode
 from rawji.fuji_usb import CameraBusyError, RafRejectedError
 
@@ -52,19 +56,56 @@ PID_NAMES = {
 IN_FLATPAK = Path("/.flatpak-info").exists()
 
 
+class CameraInUseError(RuntimeError):
+    """Another program holds the camera's USB interface."""
+
+
+def _find_camera() -> Any | None:
+    """The first Fuji device on USB."""
+    try:
+        return usb.core.find(idVendor=FUJIFILM_USB_VENDOR_ID)
+    except (usb.core.USBError, OSError, ValueError):
+        return None  # e.g. no libusb backend available
+
+
 def detect_camera() -> str | None:
     """Return the connected camera's label, or None if none is found.
 
     Enumeration only. It never opens or claims the device, so it
     is safe to poll alongside an active camera session.
     """
-    try:
-        device = usb.core.find(idVendor=FUJIFILM_USB_VENDOR_ID)
-    except (usb.core.USBError, OSError, ValueError):
-        return None  # e.g. no libusb backend available
+    device = _find_camera()
     if device is None:
         return None
     return PID_NAMES.get(device.idProduct, "Camera")
+
+
+def camera_usb_node() -> str | None:
+    """The camera's device file."""
+    device = _find_camera()
+    if device is None:
+        return None
+    return f"/dev/bus/usb/{device.bus:03d}/{device.address:03d}"
+
+
+def is_camera_claimed() -> bool:
+    """Whether another program holds the camera's USB interface."""
+    device = _find_camera()
+    if device is None:
+        return False
+    try:
+        usb.util.claim_interface(device, 0)
+    except usb.core.USBError as exc:
+        return bool(exc.errno == errno.EBUSY)
+    except (OSError, ValueError, NotImplementedError):
+        return False
+    else:
+        with contextlib.suppress(usb.core.USBError):
+            usb.util.release_interface(device, 0)
+        return False
+    finally:
+        with contextlib.suppress(Exception):
+            usb.util.dispose_resources(device)
 
 
 def is_camera_stuck(exc: Exception) -> bool:
@@ -105,8 +146,17 @@ _GONE_FLATPAK_TEXT = (
 )
 
 
+_IN_USE_TEXT = (
+    "Another program is using the camera, so grawji cannot connect to "
+    "it. Close that program, or eject the camera in your file manager, "
+    "then select the image again."
+)
+
+
 def error_text(exc: Exception) -> tuple[str, str]:
     """The heading and the explanation for a failed camera operation."""
+    if isinstance(exc, CameraInUseError):
+        return "Camera in use", _IN_USE_TEXT
     if is_camera_stuck(exc):
         return "Camera not responding", _STUCK_TEXT
     if is_camera_disconnected(exc):
